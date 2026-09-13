@@ -37,7 +37,12 @@ Each take is a job with explicit states: `queued → loading_model → generatin
 
 Generation backends are pluggable behind one function: `backend/generation/video.py` exposes `generate(image_path, prompt, out_path, backend)` and dispatches to local (LTX-Video via diffusers) or fal.ai cloud. New backends follow the same pattern: one private function per backend, selected by the `backend` string / `VIDEO_BACKEND` env var. Heavy pipelines load lazily via `@lru_cache` so the first job pays the model-load cost.
 
-The frontend is a single dependency-free file, `frontend/index.html`, served by FastAPI at `/`. Media files live on disk under `memoria/data/` (created at runtime; photos, clips, SQLite db) and are served via `StaticFiles` mounts at `/media/photos` and `/media/clips`.
+The frontend is a single dependency-free file, `frontend/index.html`, served by FastAPI at `/`. Media files live on disk under `memoria/data/` (created at runtime) and are served via `StaticFiles` mounts:
+- `data/originals/` → `/media/originals`: uploads, **immutable**. Stored content-addressed (`<sha[:2]>/<sha256><ext>`, see `backend/originals.py`), written once and chmod'ed read-only. Never open them for writing. `photos.sha256` and `photos.original` point at them.
+- `data/clips/` → `/media/clips`: the outputs tree for every derivative (takes, era re-encodes). `originals.guard_derivative()` refuses write targets inside the originals store, and `style.apply_era` refuses read-only inputs.
+- `data/photos/` → `/media/photos`: legacy uploads from before content addressing. On startup `adopt_legacy_photos()` copies them into the store and leaves the old files in place.
+
+Removing a photo takes two steps. `DELETE /api/photos/{id}` removes the derivatives and sets the photo aside (`removed_at`), but its original stays. `POST /api/originals/purge` deletes originals only when `confirm_count` equals the number of photos that will be lost. `POST /api/photos/{id}/restore` brings a set-aside photo back. Don't add any other path that deletes originals.
 
 Design constraints to preserve (from SPEC.md):
 - 8 GB VRAM is the binding constraint for local generation: bfloat16 + `enable_model_cpu_offload()` + VAE tiling, 704×480 (or 480×704 portrait), keep total pixels modest.

@@ -501,19 +501,36 @@ async function removePhoto() {
   const ok = await quietModal(`
     <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Remove this print?</div>
     <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">
-      The photo and every imagining of it leave the shoebox. This can't be undone.</div>
+      Every imagining of it is discarded now. You'll be asked separately about the original photo.</div>
     <div style="display:flex;gap:12px">
       <button class="keep-btn ready" data-val="remove">Remove</button>
       <button class="secondary" data-val="">Keep it</button>
     </div>`);
   if (ok !== "remove") return;
-  try { await api(`/api/photos/${p.id}`, {method: "DELETE"}); }
+  let res;
+  try { res = await api(`/api/photos/${p.id}`, {method: "DELETE"}); }
   catch (err) { return showToast("Could not remove: " + err.message); }
   clearInterval(pollTimer);
   state.batch = null; state.drawerOpen = false; state.screen = "album";
   await refreshPhotos().catch(() => {});
   renderAlbum();
-  showToast("Removed from the shoebox.");
+  // Step two: the original is only deleted after a confirmation that says how many photos are lost.
+  const n = res.originals_pending, word = n === 1 ? "1 photo" : `${n} photos`;
+  const purge = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Delete the original too?</div>
+    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      ${n === 1 ? "The original photo is still kept safe on this computer." : `${word} removed from the shoebox are still kept safe on this computer, including this one.`}
+      Deleting ${n === 1 ? "it" : "them"} means <b>${word} will be lost for good</b>. There is no copy to bring back.</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button class="secondary" data-val="purge">Delete ${word} forever</button>
+      <button class="keep-btn ready" data-val="">Keep the original safe</button>
+    </div>`);
+  if (purge !== "purge") return showToast("Removed from the shoebox. The original photo is kept safe.");
+  try {
+    await api("/api/originals/purge", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({photo_ids: res.pending_photo_ids, confirm_count: n})});
+    showToast(`${word[0].toUpperCase() + word.slice(1)} deleted for good.`);
+  } catch (err) { showToast("The original was kept: " + err.message); }
 }
 function faceBox(f, i) {
   const on = state.tapped.includes(i);

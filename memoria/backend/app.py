@@ -21,11 +21,16 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.getenv("MEMORIA_DATA") or ROOT / "data")
-PHOTOS_DIR = DATA / "photos"
-CLIPS_DIR = DATA / "clips"
+PHOTOS_DIR = DATA / "photos"        # legacy uploads (pre content-addressing); read only
+ORIGINALS_DIR = DATA / "originals"  # immutable, content-addressed uploads
+CLIPS_DIR = DATA / "clips"          # the outputs tree: every take and era re-encode
 DB_PATH = DATA / "memoria.db"
-for d in (PHOTOS_DIR, CLIPS_DIR):
+for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+from backend.originals import OriginalsStore  # noqa: E402
+
+originals = OriginalsStore(ORIGINALS_DIR)
 
 app = FastAPI(title="Memoria")
 
@@ -69,8 +74,13 @@ def init_db():
         )
         # migrations for the Reverie design (eras, occasions, directions, takes)
         cols = lambda t: {r[1] for r in conn.execute(f"PRAGMA table_info({t})")}
-        if "tender" not in cols("photos"):
+        photo_cols = cols("photos")
+        if "tender" not in photo_cols:
             conn.execute("ALTER TABLE photos ADD COLUMN tender INTEGER DEFAULT 0")
+        # protected originals: content address + two-step removal
+        for col, ddl in [("sha256", "TEXT"), ("original", "TEXT"), ("removed_at", "REAL")]:
+            if col not in photo_cols:
+                conn.execute(f"ALTER TABLE photos ADD COLUMN {col} {ddl}")
         clip_cols = cols("clips")
         for col, ddl in [("era", "TEXT"), ("occasion", "TEXT"), ("scene", "TEXT"),
                          ("directions", "TEXT"), ("batch_id", "TEXT"),
@@ -85,6 +95,22 @@ def init_db():
 
 
 init_db()
+
+
+def adopt_legacy_photos():
+    """Copy pre-existing uploads from data/photos into the originals store.
+    Copy only: the legacy file is left where it was (see DEFERRED_ACTIONS.md)."""
+    with db() as conn:
+        rows = conn.execute("SELECT id, filename FROM photos WHERE original IS NULL").fetchall()
+        for r in rows:
+            legacy = PHOTOS_DIR / r["filename"]
+            if not legacy.is_file():
+                continue
+            sha, rel = originals.put(legacy.read_bytes(), legacy.suffix.lower())
+            conn.execute("UPDATE photos SET sha256=?, original=? WHERE id=?", (sha, rel, r["id"]))
+
+
+adopt_legacy_photos()
 
 # Job states, in order. A take is one job.
 ACTIVE = ("loading_model", "generating", "encoding")
@@ -133,10 +159,10 @@ def run_job(clip_id: str):
                      (time.time(), clip_id))
     report = {}
     try:
-        photo_path = PHOTOS_DIR / _photo_filename(row["photo_id"])
+        photo_path = _photo_path(row["photo_id"])
         if not photo_path.exists():
             raise FileNotFoundError(f"photo file missing: {photo_path.name}")
-        out_path = CLIPS_DIR / f"{clip_id}.mp4"
+        out_path = originals.guard_derivative(CLIPS_DIR / f"{clip_id}.mp4")
         video_gen.generate(
             image_path=str(photo_path),
             prompt=row["prompt"] or "",
@@ -176,12 +202,17 @@ def worker_loop():
             pass
 
 
-def _photo_filename(photo_id: str) -> str:
+def _photo_path(photo_id: str) -> Path:
+    """Where a photo's original lives. Callers only ever read it."""
     with db() as conn:
-        row = conn.execute("SELECT filename FROM photos WHERE id=?", (photo_id,)).fetchone()
+        row = conn.execute("SELECT filename, original FROM photos WHERE id=?", (photo_id,)).fetchone()
     if not row:
         raise RuntimeError(f"photo {photo_id} not found")
-    return row["filename"]
+    return originals.path(row["original"]) if row["original"] else PHOTOS_DIR / row["filename"]
+
+
+def _photo_url(p) -> str:
+    return f"/media/originals/{p['original']}" if p["original"] else f"/media/photos/{p['filename']}"
 
 
 if not os.getenv("MEMORIA_NO_WORKER"):  # tests drive run_job() directly
@@ -253,7 +284,7 @@ class AnimateRequest(BaseModel):
 def _image_size(photo_id: str) -> tuple[int, int] | None:
     from PIL import Image
     try:
-        with Image.open(PHOTOS_DIR / _photo_filename(photo_id)) as im:
+        with Image.open(_photo_path(photo_id)) as im:
             return im.size
     except Exception:
         return None
@@ -289,7 +320,7 @@ def _clip_json(c, conn=None) -> dict:
 def list_photos():
     with db() as conn:
         photos = conn.execute(
-            "SELECT * FROM photos ORDER BY created_at DESC"
+            "SELECT * FROM photos WHERE removed_at IS NULL ORDER BY created_at DESC"
         ).fetchall()
         out = []
         for p in photos:
@@ -304,7 +335,7 @@ def list_photos():
             out.append(
                 {
                     "id": p["id"],
-                    "url": f"/media/photos/{p['filename']}",
+                    "url": _photo_url(p),
                     "caption": p["caption"],
                     "tender": bool(p["tender"]),
                     "date": date_label,
@@ -324,14 +355,14 @@ async def upload_photo(file: UploadFile = File(...), caption: str = ""):
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise HTTPException(400, "That file isn't a photo Reverie can use. Choose a JPG, PNG or WebP.")
     photo_id = uuid.uuid4().hex[:12]
-    fname = f"{photo_id}{ext}"
-    (PHOTOS_DIR / fname).write_bytes(await file.read())
+    sha, rel = originals.put(await file.read(), ext)  # immutable from here on
     with db() as conn:
         conn.execute(
-            "INSERT INTO photos (id, filename, caption, created_at) VALUES (?,?,?,?)",
-            (photo_id, fname, caption, time.time()),
+            "INSERT INTO photos (id, filename, caption, created_at, sha256, original)"
+            " VALUES (?,?,?,?,?,?)",
+            (photo_id, Path(rel).name, caption, time.time(), sha, rel),
         )
-    return {"id": photo_id, "url": f"/media/photos/{fname}"}
+    return {"id": photo_id, "url": f"/media/originals/{rel}", "sha256": sha}
 
 
 @app.post("/api/photos/{photo_id}/animate")
@@ -340,7 +371,8 @@ def animate(photo_id: str, req: AnimateRequest):
     import json
 
     with db() as conn:
-        if not conn.execute("SELECT 1 FROM photos WHERE id=?", (photo_id,)).fetchone():
+        if not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL",
+                            (photo_id,)).fetchone():
             raise HTTPException(404, "photo not found")
 
     backend = req.backend or {"sketch": "local", "restore": "fal"}.get(req.engine or "", None)
@@ -443,7 +475,7 @@ def suggest_direction(photo_id: str, req: SuggestRequest):
     if not p:
         raise HTTPException(404, "photo not found")
     try:
-        scene = describe.suggest_scene(str(PHOTOS_DIR / p["filename"]), req.occasion, req.era)
+        scene = describe.suggest_scene(str(_photo_path(photo_id)), req.occasion, req.era)
     except Exception as exc:
         raise HTTPException(503, "Couldn't reach the photo-reading helper (Ollama). "
                                  "Check that Ollama is running, then try again.") from exc
@@ -463,7 +495,7 @@ def delete_clip(clip_id: str):
             raise HTTPException(400, "This take is still being made. Wait for it to finish, then discard it.")
         conn.execute("DELETE FROM clips WHERE id=?", (clip_id,))
     if row["filename"]:
-        (CLIPS_DIR / row["filename"]).unlink(missing_ok=True)
+        originals.guard_derivative(CLIPS_DIR / row["filename"]).unlink(missing_ok=True)
     return {"ok": True}
 
 
@@ -485,7 +517,7 @@ def photo_faces(photo_id: str):
         import cv2
     except ImportError:
         return []
-    img = cv2.imread(str(PHOTOS_DIR / p["filename"]))
+    img = cv2.imread(str(_photo_path(photo_id)))
     if img is None:
         return []
     fa = _face_analyzer()
@@ -534,25 +566,91 @@ def job_status(clip_id: str):
     }
 
 
+# Removing a memory is two steps. Step one (DELETE) removes every derivative and
+# sets the photo aside; its original stays on disk. Step two (purge) deletes
+# originals, and only when the caller confirms the exact number of photos lost.
+
+
+def _set_aside(conn) -> list:
+    return conn.execute(
+        "SELECT id, caption, original FROM photos WHERE removed_at IS NOT NULL ORDER BY removed_at"
+    ).fetchall()
+
+
 @app.delete("/api/photos/{photo_id}")
 def delete_photo(photo_id: str):
     with db() as conn:
-        row = conn.execute("SELECT filename FROM photos WHERE id=?", (photo_id,)).fetchone()
+        row = conn.execute("SELECT * FROM photos WHERE id=?", (photo_id,)).fetchone()
         if not row:
             raise HTTPException(404, "photo not found")
-        for c in conn.execute("SELECT filename FROM clips WHERE photo_id=?", (photo_id,)):
+        busy = conn.execute(
+            f"SELECT 1 FROM clips WHERE photo_id=? AND status IN ({','.join('?' * len(ACTIVE))})",
+            (photo_id, *ACTIVE),
+        ).fetchone()
+        if busy:
+            raise HTTPException(400, "A take of this photo is still being made. "
+                                     "Wait for it to finish, then remove the photo.")
+        clips = conn.execute("SELECT filename FROM clips WHERE photo_id=?", (photo_id,)).fetchall()
+        for c in clips:
             if c["filename"]:
-                (CLIPS_DIR / c["filename"]).unlink(missing_ok=True)
+                originals.guard_derivative(CLIPS_DIR / c["filename"]).unlink(missing_ok=True)
         conn.execute("DELETE FROM clips WHERE photo_id=?", (photo_id,))
         conn.execute("DELETE FROM faces WHERE photo_id=?", (photo_id,))
-        conn.execute("DELETE FROM photos WHERE id=?", (photo_id,))
-    (PHOTOS_DIR / row["filename"]).unlink(missing_ok=True)
+        conn.execute("UPDATE photos SET removed_at=? WHERE id=?", (time.time(), photo_id))
+        pending = [r["id"] for r in _set_aside(conn)]
+    return {"ok": True, "derivatives_removed": len(clips), "original_kept": True,
+            "originals_pending": len(pending), "pending_photo_ids": pending}
+
+
+@app.post("/api/photos/{photo_id}/restore")
+def restore_photo(photo_id: str):
+    with db() as conn:
+        cur = conn.execute("UPDATE photos SET removed_at=NULL WHERE id=? AND removed_at IS NOT NULL",
+                           (photo_id,))
+    if not cur.rowcount:
+        raise HTTPException(404, "no set-aside photo with that id")
     return {"ok": True}
+
+
+@app.get("/api/originals/pending")
+def pending_originals():
+    with db() as conn:
+        rows = _set_aside(conn)
+    return {"count": len(rows), "photos": [{"id": r["id"], "caption": r["caption"]} for r in rows]}
+
+
+class PurgeRequest(BaseModel):
+    photo_ids: list[str]
+    confirm_count: int  # must equal the number of photos that will be lost
+
+
+@app.post("/api/originals/purge")
+def purge_originals(req: PurgeRequest):
+    ids = sorted(set(req.photo_ids))
+    with db() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM photos WHERE removed_at IS NOT NULL AND id IN ({','.join('?' * len(ids))})",
+            ids,
+        ).fetchall() if ids else []
+        if len(rows) != len(ids):
+            raise HTTPException(400, "Only photos already removed from the shoebox can be deleted for good.")
+        if req.confirm_count != len(ids) or not ids:
+            raise HTTPException(409, f"This deletes {len(ids)} original photo{'s' if len(ids) != 1 else ''} "
+                                     "for good. Confirm with that number to go ahead.")
+        deleted_files = 0
+        for r in rows:
+            conn.execute("DELETE FROM photos WHERE id=?", (r["id"],))
+            if r["original"] and not conn.execute(
+                    "SELECT 1 FROM photos WHERE original=?", (r["original"],)).fetchone():
+                originals.delete_original(r["original"])
+                deleted_files += 1
+    return {"ok": True, "photos_lost": len(ids), "files_deleted": deleted_files}
 
 
 # ------------------------------------------------------------- media + UI
 
 app.mount("/media/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")
+app.mount("/media/originals", StaticFiles(directory=ORIGINALS_DIR), name="originals")
 app.mount("/media/clips", StaticFiles(directory=CLIPS_DIR), name="clips")
 
 

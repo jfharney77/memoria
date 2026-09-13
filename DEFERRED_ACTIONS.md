@@ -26,3 +26,33 @@ it lacks `describe.py`, `prompts.py` and `style.py`, so nothing in it is newer.
 git rm memoria.zip "SPEC (1).md"
 git commit -m "Remove stale root copies of memoria.zip and SPEC (1).md"
 ```
+
+## 2. Remove legacy upload copies after they are adopted (spec item 3)
+
+**What.** Delete the pre-existing uploads in `memoria/data/photos/` (currently one file,
+`495fbc3b8c7b.jpg`) once the app has copied them into the content-addressed
+`memoria/data/originals/` store.
+
+**Why.** Item 3 wants every original in one immutable, content-addressed store. On startup
+`adopt_legacy_photos()` copies each legacy upload into that store and points the database at
+the copy, but it deliberately does not delete the old file. Until the old files are removed,
+each legacy photo exists twice. That is safe, just untidy. `data/` is not in git, so this
+deletion cannot be undone from history. Make a backup first.
+
+**Check first.** Start the app once so the adoption runs, then:
+```bash
+cd memoria
+cp -a data ../memoria-data-backup-$(date +%F)          # data/ is gitignored: back it up
+sqlite3 data/memoria.db "SELECT id, filename, sha256, original FROM photos WHERE original IS NULL;"
+# ^ must print nothing: every photo points at the store
+for f in data/photos/*; do
+  h=$(sha256sum "$f" | cut -d' ' -f1)
+  ls data/originals/${h:0:2}/$h.* >/dev/null && echo "adopted: $f"
+done
+# every legacy file must print "adopted"
+```
+
+**Do.**
+```bash
+cd memoria && rm data/photos/*        # keep the empty dir; the /media/photos mount expects it
+```

@@ -40,6 +40,10 @@ def apply_era(clip_path: str, era: str) -> bool:
     exe = _ffmpeg_exe()
     if not vf or not exe:
         return False
+    # Only ever re-encode derivatives. Uploaded originals are stored read-only, so a
+    # read-only input means someone passed an original: refuse rather than replace it.
+    if not os.access(clip_path, os.W_OK):
+        return False
     fd, tmp = tempfile.mkstemp(suffix=".mp4", dir=os.path.dirname(clip_path))
     os.close(fd)
     try:
