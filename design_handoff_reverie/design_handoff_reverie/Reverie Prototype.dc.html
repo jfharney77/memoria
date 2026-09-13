@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#171310}
+a{color:#F2A33C;text-decoration:none} a:hover{color:#E9E2D5}
+textarea,input{outline:none}
+textarea:focus,input:focus{border-color:#F2A33C!important}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes drift{0%{background-position:0 0}100%{background-position:120px 80px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height:100vh;background:linear-gradient(160deg,#171310 0%,#1C1610 55%,#171310 100%);color:#E9E2D5;font-family:'Instrument Sans',sans-serif">
+
+<sc-if value="{{ isAlbum }}" hint-placeholder-val="{{ true }}">
+  <header style="padding:46px 44px 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap">
+    <div style="font-family:'Young Serif',serif;font-size:42px;letter-spacing:.5px">Reverie<span style="color:#F2A33C">.</span></div>
+    <div style="font-family:'Caveat',cursive;font-size:24px;color:#C9A96B;transform:rotate(-1.5deg)">the shoebox from the attic</div>
+  </header>
+  <div style="padding:22px 44px 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+      <span style="{{ t.style }}" onClick="{{ t.pick }}">{{ t.label }}</span>
+    </sc-for>
+    <div style="flex:1;border-bottom:2px solid #C9A96B;min-width:40px"></div>
+  </div>
+  <div style="padding:0 44px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:44px 34px">
+    <sc-for list="{{ prints }}" as="p" hint-placeholder-count="6">
+      <div style="{{ p.wrapStyle }}" onClick="{{ p.open }}">
+        <sc-if value="{{ p.tape }}" hint-placeholder-val="{{ false }}">
+          <div style="{{ p.tapeStyle }}">{{ p.date }}</div>
+        </sc-if>
+        <div style="{{ p.paperStyle }}">
+          <div style="{{ p.frameStyle }}">
+            <span style="font-family:'Space Mono',monospace;font-size:11px;color:#E9E2D5;opacity:.72;text-align:center;padding:0 12px;position:relative;z-index:1">{{ p.desc }}</span>
+            <sc-if value="{{ p.badge }}" hint-placeholder-val="{{ false }}">
+              <span style="{{ p.badgeStyle }}">{{ p.badge }}</span>
+            </sc-if>
+          </div>
+          <div style="position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:'Caveat',cursive;font-size:21px;color:#4A3E2E">{{ p.caption }}</div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#241D15;border:1px solid #C9A96B;border-radius:8px;padding:12px 22px;font-family:'Space Mono',monospace;font-size:12px;color:#E9E2D5;box-shadow:0 10px 30px rgba(0,0,0,.6)">{{ toast }}</div>
+  </sc-if>
+</sc-if>
+
+<sc-if value="{{ isDirect }}" hint-placeholder-val="{{ false }}">
+  <header style="padding:34px 44px 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap">
+    <span style="font-family:'Space Mono',monospace;font-size:12px;color:#C9A96B;letter-spacing:.08em;cursor:pointer" onClick="{{ backToAlbum }}">← THE SHOEBOX</span>
+    <div style="font-family:'Young Serif',serif;font-size:26px">Direct this memory</div>
+    <div style="font-family:'Caveat',cursive;font-size:22px;color:#C9A96B">{{ printCaption }}</div>
+  </header>
+  <div style="display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:34px;padding:0 44px 60px;align-items:start">
+    <div>
+      <div style="background:#F0EADD;padding:14px 14px 46px;box-shadow:0 12px 30px rgba(0,0,0,.55);position:sticky;top:24px">
+        <div style="{{ photoStyle }}">
+          <span style="font-family:'Space Mono',monospace;font-size:12px;color:#E9E2D5;opacity:.72;text-align:center;padding:0 16px;position:relative;z-index:1">{{ printDesc }}</span>
+          <sc-for list="{{ faces }}" as="f" hint-placeholder-count="2">
+            <div style="{{ f.boxStyle }}" onClick="{{ f.tap }}">
+              <span style="{{ f.chipStyle }}">{{ f.name }}</span>
+            </div>
+          </sc-for>
+          <div style="{{ grainStyle }}"></div>
+        </div>
+        <div style="position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 16px">
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8B7E66;letter-spacing:.1em">{{ eraStampLabel }}</span>
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8B7E66;letter-spacing:.08em">the original is never modified</span>
+        </div>
+      </div>
+      <div style="margin-top:14px;font-family:'Space Mono',monospace;font-size:11px;color:#8C8375;letter-spacing:.05em">tap a face to direct that person · the style preview updates with the era</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <sc-if value="{{ noFaceYet }}" hint-placeholder-val="{{ false }}">
+        <div style="border:1px dashed #3A3226;border-radius:10px;padding:18px 20px;font-size:14px;color:#A99878;line-height:1.5">Tap a face in the photo to give someone a direction — <em>what does she do next?</em></div>
+      </sc-if>
+      <sc-for list="{{ personCards }}" as="c" hint-placeholder-count="0">
+        <div style="background:#221C14;border:1px solid #C9A96B;border-radius:12px;padding:18px 20px">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+            <span style="font-family:'Young Serif',serif;font-size:17px;color:#E9C98F">{{ c.name }}</span>
+            <span style="font-family:'Space Mono',monospace;font-size:10px;color:#8C8375;cursor:pointer" onClick="{{ c.close }}">CLEAR</span>
+          </div>
+          <label style="display:block;font-size:13px;color:#C9BFA9;margin-bottom:6px">{{ c.q }}</label>
+          <textarea value="{{ c.action }}" onChange="{{ c.setAction }}" placeholder="{{ c.hint }}" style="width:100%;box-sizing:border-box;background:#171310;color:#E9E2D5;border:1px solid #322A1F;border-radius:8px;padding:10px 12px;font-family:'Instrument Sans',sans-serif;font-size:14px;min-height:52px;resize:vertical"></textarea>
+          <label style="display:block;font-size:13px;color:#C9BFA9;margin:12px 0 6px">{{ c.qLine }} <span style="color:#6B5D45">(optional — spoken in their voice)</span></label>
+          <input value="{{ c.line }}" onChange="{{ c.setLine }}" placeholder="a short line, subtitled" style="width:100%;box-sizing:border-box;background:#171310;color:#E9E2D5;border:1px solid #322A1F;border-radius:8px;padding:10px 12px;font-family:'Instrument Sans',sans-serif;font-size:14px">
+        </div>
+      </sc-for>
+      <div style="background:#1E1811;border:1px solid #2C2620;border-radius:12px;padding:18px 20px">
+        <label style="display:block;font-size:13px;color:#C9BFA9;margin-bottom:6px">What happens in the scene?</label>
+        <textarea value="{{ scene }}" onChange="{{ setScene }}" placeholder="e.g. snow starts falling outside the window" style="width:100%;box-sizing:border-box;background:#171310;color:#E9E2D5;border:1px solid #322A1F;border-radius:8px;padding:10px 12px;font-family:'Instrument Sans',sans-serif;font-size:14px;min-height:52px;resize:vertical"></textarea>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8C8375;letter-spacing:.1em;margin-bottom:10px">OCCASION PACK</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <sc-for list="{{ occasions }}" as="o" hint-placeholder-count="4">
+            <span style="{{ o.style }}" onClick="{{ o.pick }}">{{ o.label }}</span>
+          </sc-for>
+        </div>
+        <div style="font-size:12px;color:#8C8375;margin-top:8px;line-height:1.5">{{ occasionDesc }}</div>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8C8375;letter-spacing:.1em;margin-bottom:10px">ERA</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+          <sc-for list="{{ eras }}" as="e" hint-placeholder-count="4">
+            <div style="{{ e.style }}" onClick="{{ e.pick }}">
+              <div style="{{ e.swatchStyle }}"></div>
+              <div>
+                <div style="font-size:13px;font-weight:600">{{ e.label }}</div>
+                <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8C8375">{{ e.note }}</div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace;font-size:11px;color:#8C8375;letter-spacing:.1em;margin-bottom:10px">HOW TO IMAGINE IT</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <sc-for list="{{ engines }}" as="g" hint-placeholder-count="2">
+            <div style="{{ g.style }}" onClick="{{ g.pick }}">
+              <div style="font-family:'Young Serif',serif;font-size:16px;margin-bottom:4px">{{ g.title }}</div>
+              <div style="font-size:12.5px;color:#C9BFA9;line-height:1.5;margin-bottom:8px">{{ g.sub }}</div>
+              <div style="font-family:'Space Mono',monospace;font-size:10px;color:#8C8375;letter-spacing:.04em">{{ g.meta }}</div>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+      <button onClick="{{ imagine }}" style="{{ imagineStyle }}">{{ imagineLabel }}</button>
+      <div style="font-family:'Space Mono',monospace;font-size:10px;color:#6B5D45;text-align:center;letter-spacing:.05em">every result is an imagining of the moment — never recovered footage</div>
+    </div>
+  </div>
+
+  <sc-if value="{{ developing }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;background:rgba(14,11,8,.94);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;z-index:50">
+      <div style="background:#F0EADD;padding:12px 12px 36px;box-shadow:0 0 60px rgba(242,163,60,.12);transform:rotate(-1deg)">
+        <div style="{{ devPhotoStyle }}"></div>
+      </div>
+      <div style="width:280px;height:3px;background:#2C2620;border-radius:2px;overflow:hidden"><div style="{{ devBarStyle }}"></div></div>
+      <div style="font-family:'Space Mono',monospace;font-size:13px;color:#F2A33C;letter-spacing:.08em"><span style="animation:pulse 1.6s infinite">●</span>&nbsp; {{ stageText }}</div>
+      <div style="font-family:'Space Mono',monospace;font-size:10px;color:#6B5D45;letter-spacing:.05em">{{ devEta }} · prototype compresses minutes into seconds</div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;left:0;right:0;bottom:0;background:#1B1611;border-top:2px solid #C9A96B;box-shadow:0 -20px 50px rgba(0,0,0,.6);padding:26px 44px 30px;z-index:60">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
+        <div style="display:flex;align-items:baseline;gap:14px">
+          <span style="font-family:'Young Serif',serif;font-size:20px">The takes</span>
+          <span style="font-family:'Caveat',cursive;font-size:20px;color:#C9A96B">three imaginings of the moment</span>
+        </div>
+        <span style="font-family:'Space Mono',monospace;font-size:11px;color:#8C8375;cursor:pointer" onClick="{{ closeDrawer }}">CLOSE</span>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:980px">
+        <sc-for list="{{ takes }}" as="t" hint-placeholder-count="3">
+          <div style="{{ t.style }}" onClick="{{ t.pick }}">
+            <div style="{{ t.frameStyle }}">
+              <span style="font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;color:#F2A33C;position:absolute;top:8px;left:10px">{{ t.label }}</span>
+              <span style="font-size:12px;color:#E9E2D5;opacity:.75;text-align:center;padding:0 14px;position:relative;z-index:1">{{ t.desc }}</span>
+            </div>
+            <div style="{{ t.pickLabelStyle }}">{{ t.pickLabel }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap">
+        <button onClick="{{ keepTake }}" style="{{ keepStyle }}">{{ keepLabel }}</button>
+        <button onClick="{{ reroll }}" style="background:none;border:1px solid #322A1F;border-radius:8px;color:#C9BFA9;font-family:'Instrument Sans',sans-serif;font-size:14px;font-weight:500;padding:11px 20px;cursor:pointer">Imagine again</button>
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:#6B5D45">nothing is kept until one feels right · the original stays untouched</span>
+      </div>
+    </div>
+  </sc-if>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1380,&quot;height&quot;:900},&quot;developSeconds&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;default&quot;:8,&quot;min&quot;:2,&quot;max&quot;:20,&quot;step&quot;:1,&quot;unit&quot;:&quot;s&quot;,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Prototype&quot;},&quot;grainIntensity&quot;:{&quot;editor&quot;:null,&quot;default&quot;:1,&quot;tsType&quot;:&quot;number&quot;}}">
+class Component extends DCLogic {
+  state = {
+    screen: 'album', tab: 'EVERYTHING', printId: null, toast: '',
+    tapped: [], directions: {}, scene: '', occasion: 'Christmas morning', era: '90s camcorder',
+    engine: 'sketch', developing: false, stage: 0, drawerOpen: false, take: null, kept: {}
+  };
+  data() {
+    const stripes = (a, b) => `repeating-linear-gradient(45deg,${a} 0 14px,${b} 14px 28px)`;
+    return {
+      prints: [
+        {id:'xmas', desc:'photo: christmas morning, tree + kids', caption:'the year of the train set', date:"DEC '98", bg:stripes('#6B4F35','#5C4430'), rot:-2.2, tape:true, tapeLeft:'50%', tapeRot:2, badge:'LIVE',
+         faces:[{name:'Mom', l:16, t:20, w:17, h:22}, {name:'Danny, 7', l:57, t:36, w:15, h:19}], occ:'Christmas morning', hint:'she looks up from the presents and smiles at the camera'},
+        {id:'ball', desc:'photo: dad at the ballgame', caption:"wrigley with dad, '74", date:"JUL '74", bg:stripes('#4E5D45','#43523C'), rot:1.8, mt:18, badge:'DEVELOPING…',
+         faces:[{name:'Dad', l:30, t:18, w:18, h:23}, {name:'You, 9', l:60, t:40, w:14, h:18}], occ:'Ballgame', hint:'he points at the field and says something over his shoulder'},
+        {id:'lake', desc:'photo: kids on the shoreline', caption:'lake week — all seven of us', date:"AUG '89", bg:stripes('#5C6E75','#51636A'), rot:-1.4, tape:true, tapeLeft:'38%', tapeRot:-3,
+         faces:[{name:'Aunt June', l:12, t:24, w:15, h:19}, {name:'Pete', l:68, t:30, w:14, h:18}], occ:'Beach vacation', hint:'she shields her eyes and laughs at the kids'},
+        {id:'gran', desc:'photo: grandma in her kitchen', caption:"mom's mother, 1967", date:'1967', bg:stripes('#544A3E','#4B4238'), rot:0, mt:14, tender:true, badge:'◦ TENDER',
+         faces:[{name:'Grandma', l:34, t:16, w:20, h:26}], occ:'Holiday dinner', hint:'she looks up from the stove and smiles'},
+        {id:'bday', desc:'photo: fifth birthday, cake', caption:'five whole candles!', date:"MAR '02", bg:stripes('#7A5F4A','#6D5542'), rot:2, badge:'LIVE',
+         faces:[{name:'Lily, 5', l:38, t:30, w:18, h:24}], occ:'Birthday', hint:'she squeezes her eyes shut and blows out the candles'},
+        {id:'school', desc:'photo: first day of school', caption:'that backpack was bigger than him', date:"SEP '95", bg:stripes('#4A4E63','#414458'), rot:-1.8, mt:20, tape:true, tapeLeft:'52%', tapeRot:2.5,
+         faces:[{name:'Sam, 6', l:40, t:22, w:17, h:22}], occ:'First day of school', hint:'he shrugs the backpack higher and waves'}
+      ],
+      occasions: {
+        'Christmas morning':'Motion like unwrapping and twinkling lights · fire crackle, paper rustle, distant carols',
+        'Birthday':'Candles flicker and blow out · singing murmur, party chatter, camera clicks',
+        'Ballgame':'Crowd rises, dad points at the field · crowd wash, vendor calls, distant PA',
+        'Beach vacation':'Waves lap, umbrellas flutter · surf, gulls, wind, a faint radio',
+        'Holiday dinner':'Steam off dishes, passing plates · cutlery, kitchen sounds, conversation',
+        'First day of school':'A wave from the sidewalk, the bus behind · birds, idling bus, chatter'
+      },
+      eras: [
+        {id:'Kodachrome 60s–70s', note:'warm slide film, deep grain', filter:'sepia(.45) saturate(1.3) contrast(1.05)', grain:.5, sw:'linear-gradient(45deg,#8A5A30,#B5432E,#5C4430)'},
+        {id:'Faded 80s print', note:'washed color, soft focus', filter:'sepia(.2) saturate(.75) brightness(1.08)', grain:.3, sw:'linear-gradient(45deg,#9A8B72,#B8A88C,#7A8A7E)'},
+        {id:'90s camcorder', note:'tape softness, date stamp', filter:'saturate(1.1) contrast(1.12) hue-rotate(-6deg)', grain:.4, sw:'linear-gradient(45deg,#4A4E63,#6B6E85,#3A3E50)'},
+        {id:'Disposable 2000s', note:'hard flash, cool cast', filter:'saturate(1.2) brightness(1.1) contrast(1.15)', grain:.25, sw:'linear-gradient(45deg,#5C6E75,#8A9AA0,#44535A)'}
+      ],
+      stages: ['Reading the scene…','Imagining motion…','Adding the sounds of the day…','Developing the takes…']
+    };
+  }
+  open(p) {
+    if (p.tender && !confirm('This one is marked tender. Open it deliberately?')) return;
+    this.setState({screen:'direct', printId:p.id, tapped:[], directions:{}, scene:'', occasion:p.occ, drawerOpen:false, take:null});
+  }
+  imagine() {
+    const secs = (this.props.developSeconds ?? 8) * 1000, d = this.data();
+    this.setState({developing:true, stage:0, drawerOpen:false, take:null});
+    let i = 0;
+    clearInterval(this._t);
+    this._t = setInterval(() => {
+      i++;
+      if (i >= d.stages.length) { clearInterval(this._t); this.setState({developing:false, drawerOpen:true}); }
+      else this.setState({stage:i});
+    }, secs / d.stages.length);
+  }
+  componentWillUnmount(){ clearInterval(this._t); }
+  renderVals() {
+    const d = this.data(), s = this.state;
+    const mono = {fontFamily:"'Space Mono',monospace"};
+    const print = d.prints.find(p => p.id === s.printId) || d.prints[0];
+    const era = d.eras.find(e => e.id === s.era);
+    const chip = (sel) => ({fontSize:'13px', fontWeight:500, border:'1px solid ' + (sel?'#F2A33C':'#322A1F'), background:sel?'#F2A33C':'#1E1811', color:sel?'#1A1206':'#C9BFA9', borderRadius:'999px', padding:'7px 15px', cursor:'pointer'});
+    const takeDescs = ['she glances up, slow and warm, light shifting', 'a small laugh — motion ripples through the whole scene', 'quiet take: barely a breath of movement, grain heavy'];
+    return {
+      isAlbum: s.screen === 'album', isDirect: s.screen === 'direct', toast: s.toast,
+      tabs: ['EVERYTHING','CHRISTMASES','BALLGAMES','SUMMERS','THE SIXTIES'].map(label => ({
+        label, pick: () => this.setState({tab:label}),
+        style: label === s.tab
+          ? {...mono, fontSize:'12px', fontWeight:700, letterSpacing:'.08em', background:'#C9A96B', color:'#2A2014', padding:'10px 20px 12px', borderRadius:'8px 8px 0 0', transform:'translateY(1px)', cursor:'pointer'}
+          : {...mono, fontSize:'12px', letterSpacing:'.08em', background:'#241D15', color:'#A99878', padding:'8px 18px 10px', borderRadius:'8px 8px 0 0', border:'1px solid #322A1F', borderBottom:'none', cursor:'pointer'}
+      })),
+      prints: d.prints.filter(p => {
+        if (s.tab==='CHRISTMASES') return p.id==='xmas'; if (s.tab==='BALLGAMES') return p.id==='ball';
+        if (s.tab==='SUMMERS') return p.id==='lake'; if (s.tab==='THE SIXTIES') return p.id==='gran'; return true;
+      }).map(p => {
+        const live = p.badge==='LIVE' || this.state.kept[p.id];
+        return {...p,
+          badge: this.state.kept[p.id] ? 'LIVE' : p.badge,
+          open: () => this.open(p),
+          wrapStyle: {cursor:'pointer', position:'relative', transform:`rotate(${p.rot}deg)`, marginTop:(p.mt||0)+'px', opacity:p.tender?.85:1, transition:'transform .2s'},
+          tapeStyle: {...mono, position:'absolute', top:'-12px', left:p.tapeLeft, transform:`translateX(-50%) rotate(${p.tapeRot}deg)`, width:'86px', height:'26px', background:'rgba(214,199,164,.88)', boxShadow:'0 1px 3px rgba(0,0,0,.4)', zIndex:2, display:'flex', alignItems:'center', justifyContent:'center', fontSize:'9px', color:'#6B5D45', letterSpacing:'.1em'},
+          paperStyle: {background:p.tender?'#E4DCCB':'#F0EADD', padding:'12px 12px 40px', boxShadow:p.tender?'0 5px 14px rgba(0,0,0,.4)':'0 10px 26px rgba(0,0,0,.55)', position:'relative'},
+          frameStyle: {position:'relative', aspectRatio:'4/5', overflow:'hidden', background:p.bg, display:'flex', alignItems:'center', justifyContent:'center'},
+          badgeStyle: {...mono, position:'absolute', top:'8px', left:'8px', fontSize:'10px', letterSpacing:'.12em', padding:'3px 9px', borderRadius:'4px', background:p.tender?'rgba(18,16,14,.6)':'rgba(18,16,14,.78)', color: live?'#F2A33C':(p.tender?'#C9BFA9':'#E9E2D5')}
+        };
+      }),
+      backToAlbum: () => this.setState({screen:'album', developing:false, drawerOpen:false}),
+      printCaption: print.caption, printDesc: print.desc,
+      photoStyle: {position:'relative', aspectRatio:'4/3', overflow:'hidden', background:print.bg, display:'flex', alignItems:'center', justifyContent:'center', filter:era.filter, transition:'filter .4s'},
+      grainStyle: {position:'absolute', inset:0, pointerEvents:'none', opacity:era.grain*.5, mixBlendMode:'overlay', background:'repeating-conic-gradient(rgba(255,255,255,.5) 0% .0001%, transparent .0002% .0004%)', backgroundSize:'7px 7px', animation:'drift 1.2s steps(4) infinite'},
+      eraStampLabel: s.era.toUpperCase() + (s.era==='90s camcorder' ? ' · ' + print.date : ''),
+      faces: print.faces.map(f => {
+        const on = s.tapped.includes(f.name);
+        return {name:f.name, tap: () => this.setState({tapped: on ? s.tapped.filter(n=>n!==f.name) : [...s.tapped, f.name]}),
+          boxStyle: {position:'absolute', left:f.l+'%', top:f.t+'%', width:f.w+'%', height:f.h+'%', border:'2px '+(on?'solid #F2A33C':'dashed rgba(242,163,60,.65)'), borderRadius:'6px', cursor:'pointer', zIndex:2, boxShadow:on?'0 0 0 3px rgba(242,163,60,.25)':'none'},
+          chipStyle: {fontFamily:"'Space Mono',monospace", position:'absolute', bottom:'-24px', left:'50%', transform:'translateX(-50%)', whiteSpace:'nowrap', fontSize:'10px', letterSpacing:'.08em', background:on?'#F2A33C':'rgba(18,16,14,.85)', color:on?'#1A1206':'#E9E2D5', padding:'3px 8px', borderRadius:'4px'}};
+      }),
+      noFaceYet: s.tapped.length === 0,
+      personCards: s.tapped.map(name => {
+        const dir = s.directions[name] || {action:'', line:''};
+        const first = name.split(',')[0];
+        const she = ['Mom','Grandma','Aunt June','Lily, 5'].includes(name) ? 'she' : 'he';
+        return {name, q:`What does ${first} do next?`, qLine:`What does ${she} say?`, hint:print.hint,
+          action:dir.action, line:dir.line,
+          setAction: e => this.setState({directions:{...this.state.directions, [name]:{...dir, action:e.target.value}}}),
+          setLine: e => this.setState({directions:{...this.state.directions, [name]:{...dir, line:e.target.value}}}),
+          close: () => this.setState({tapped:this.state.tapped.filter(n=>n!==name)})};
+      }),
+      scene: s.scene, setScene: e => this.setState({scene:e.target.value}),
+      occasions: Object.keys(d.occasions).map(label => ({label, pick:()=>this.setState({occasion:label}), style:chip(label===s.occasion)})),
+      occasionDesc: d.occasions[s.occasion],
+      eras: d.eras.map(e => ({label:e.id, note:e.note, pick:()=>this.setState({era:e.id}),
+        style:{display:'flex', gap:'12px', alignItems:'center', background:e.id===s.era?'#241D15':'#1E1811', border:'1px solid '+(e.id===s.era?'#F2A33C':'#2C2620'), borderRadius:'10px', padding:'10px 12px', cursor:'pointer'},
+        swatchStyle:{width:'38px', height:'38px', borderRadius:'6px', background:e.sw, flexShrink:0, boxShadow:'inset 0 0 0 1px rgba(0,0,0,.3)'}})),
+      engines: [
+        {id:'sketch', title:'Sketch', sub:'Soft and dreamlike, like a memory half-recalled. Made on this computer — nothing leaves it.', meta:'LOCAL · ~4 MIN · FREE'},
+        {id:'restore', title:'Restore', sub:'Lifelike detail from a frontier model. Best saved for the keepers.', meta:'CLOUD · ~1 MIN · A FEW CENTS PER TAKE'}
+      ].map(g => ({...g, pick:()=>this.setState({engine:g.id}),
+        style:{background:g.id===s.engine?'#241D15':'#1E1811', border:'1px solid '+(g.id===s.engine?'#F2A33C':'#2C2620'), borderRadius:'12px', padding:'16px 18px', cursor:'pointer'}})),
+      imagine: () => this.imagine(),
+      imagineLabel: s.engine==='sketch' ? 'Imagine it — Sketch' : 'Imagine it — Restore',
+      imagineStyle: {background:'#F2A33C', color:'#1A1206', border:'none', borderRadius:'10px', padding:'15px 24px', fontFamily:"'Instrument Sans',sans-serif", fontSize:'16px', fontWeight:600, cursor:'pointer', letterSpacing:'.01em'},
+      developing: s.developing,
+      stageText: d.stages[s.stage],
+      devEta: s.engine==='sketch' ? 'ABOUT 4 MINUTES ON YOUR MACHINE' : 'ABOUT A MINUTE IN THE CLOUD',
+      devPhotoStyle: {width:'300px', aspectRatio:'4/3', background:print.bg, filter:`sepia(.9) contrast(.6) brightness(${.35 + (s.stage/3)*.65})`, transition:'filter 1.5s'},
+      devBarStyle: {width:((s.stage+1)/4*100)+'%', height:'100%', background:'#F2A33C', transition:'width 1.5s'},
+      drawerOpen: s.drawerOpen,
+      closeDrawer: () => this.setState({drawerOpen:false}),
+      takes: takeDescs.map((desc, i) => {
+        const on = s.take === i;
+        return {label:'TAKE 0'+(i+1), desc, pick:()=>this.setState({take:i}),
+          style:{cursor:'pointer', border:'1px solid '+(on?'#F2A33C':'#2C2620'), borderRadius:'10px', overflow:'hidden', background:'#171310', boxShadow:on?'0 0 0 3px rgba(242,163,60,.2)':'none'},
+          frameStyle:{position:'relative', aspectRatio:'16/9', background:print.bg, filter:era.filter, display:'flex', alignItems:'center', justifyContent:'center'},
+          pickLabel: on ? '✓ this one feels right' : 'preview on hover · tap to choose',
+          pickLabelStyle:{fontFamily:"'Space Mono',monospace", fontSize:'10px', letterSpacing:'.08em', padding:'10px 12px', color:on?'#F2A33C':'#6B5D45'}};
+      }),
+      keepTake: () => { if (s.take===null) return;
+        this.setState({kept:{...s.kept, [print.id]:true}, screen:'album', drawerOpen:false, toast:'Kept. The print is live — the original stays untouched.'});
+        clearTimeout(this._toast); this._toast = setTimeout(()=>this.setState({toast:''}), 4200);
+      },
+      keepLabel: s.take===null ? 'Choose a take first' : 'Keep this imagining',
+      keepStyle: {background:s.take===null?'#2C2620':'#F2A33C', color:s.take===null?'#8C8375':'#1A1206', border:'none', borderRadius:'8px', padding:'12px 22px', fontFamily:"'Instrument Sans',sans-serif", fontSize:'14px', fontWeight:600, cursor:s.take===null?'default':'pointer'},
+      reroll: () => this.imagine()
+    };
+  }
+}
+</script>
+</body>
+</html>

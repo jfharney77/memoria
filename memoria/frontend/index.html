@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#171310; --surface:#1E1811; --raised:#241D15; --person:#221C14;
+  --edge:#2C2620; --input-edge:#322A1F;
+  --paper:#F0EADD; --paper-tender:#E4DCCB;
+  --ink:#4A3E2E; --ink-title:#3B3126; --ink-meta:#8B7E66;
+  --text:#E9E2D5; --text-dim:#C9BFA9; --muted:#8C8375; --muted-warm:#A99878; --faint:#6B5D45;
+  --safelight:#F2A33C; --on-accent:#1A1206; --kraft:#C9A96B; --tape:rgba(214,199,164,.88);
+  --error:#C4543A;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,#171310 0%,#1C1610 55%,#171310 100%);
+  color:var(--text);font-family:'Instrument Sans',sans-serif}
+a{color:var(--safelight);text-decoration:none} a:hover{color:var(--text)}
+.serif{font-family:'Young Serif',serif}
+.mono{font-family:'Space Mono',monospace}
+.hand{font-family:'Caveat',cursive}
+textarea,input[type=text]{width:100%;background:#171310;color:var(--text);border:1px solid var(--input-edge);
+  border-radius:8px;padding:10px 12px;font-family:'Instrument Sans',sans-serif;font-size:14px;outline:none}
+textarea{min-height:52px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--safelight)}
+button{font-family:'Instrument Sans',sans-serif;cursor:pointer}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@keyframes drift{0%{background-position:0 0}100%{background-position:120px 80px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ------- album (The Attic) ------- */
+.attic-header{padding:46px 44px 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:'Young Serif',serif;font-size:42px;letter-spacing:.5px}
+.wordmark span{color:var(--safelight)}
+.tagline{font-family:'Caveat',cursive;font-size:24px;color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px 44px 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:8px 8px 0 0;background:var(--raised);color:var(--muted-warm);
+  border:1px solid var(--input-edge);border-bottom:none;cursor:pointer;white-space:nowrap}
+.tab.active{font-weight:700;background:var(--kraft);color:#2A2014;padding:10px 20px 12px;
+  border:none;transform:translateY(1px)}
+.tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
+.grid{padding:0 44px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:44px 34px}
+.print{cursor:pointer;position:relative;transition:transform .2s}
+.print:hover{transform:rotate(0deg) scale(1.03)!important}
+.paper{background:var(--paper);padding:12px 12px 40px;box-shadow:0 10px 26px rgba(0,0,0,.55);position:relative}
+.print.tender{opacity:.85}
+.print.tender .paper{background:var(--paper-tender);box-shadow:0 5px 14px rgba(0,0,0,.4)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:#241D15;
+  display:flex;align-items:center;justify-content:center}
+.frame img,.frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.frame video{opacity:0}
+.frame video.playing{opacity:1}
+.tape{font-family:'Space Mono',monospace;position:absolute;top:-12px;width:86px;height:26px;
+  background:var(--tape);box-shadow:0 1px 3px rgba(0,0,0,.4);z-index:2;display:flex;align-items:center;
+  justify-content:center;font-size:9px;color:var(--faint);letter-spacing:.1em}
+.badge{font-family:'Space Mono',monospace;position:absolute;top:8px;left:8px;font-size:10px;
+  letter-spacing:.12em;padding:3px 9px;border-radius:4px;background:rgba(18,16,14,.78);color:var(--text);z-index:2}
+.badge.live{color:var(--safelight)}
+.badge.live .dot{animation:pulse 1.6s infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:rgba(18,16,14,.6);color:var(--text-dim)}
+.caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;
+  font-family:'Caveat',cursive;font-size:21px;color:var(--ink)}
+.empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);
+  font-family:'Caveat',cursive;font-size:26px}
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);
+  border:1px solid var(--kraft);border-radius:8px;padding:12px 22px;font-family:'Space Mono',monospace;
+  font-size:12px;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.6);z-index:80}
+
+/* ------- Direct this Memory ------- */
+.direct-header{padding:34px 44px 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:'Space Mono',monospace;font-size:12px;color:var(--kraft);letter-spacing:.08em;cursor:pointer}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:34px;
+  padding:0 44px 60px;align-items:start}
+@media (max-width:900px){.direct-grid{grid-template-columns:1fr}}
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:0 12px 30px rgba(0,0,0,.55);
+  position:sticky;top:24px}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:#241D15;transition:filter .4s}
+.direct-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.grain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;
+  background:repeating-conic-gradient(rgba(255,255,255,.5) 0% .0001%, transparent .0002% .0004%);
+  background-size:7px 7px;animation:drift 1.2s steps(4) infinite}
+.paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;
+  align-items:center;padding:0 16px;font-family:'Space Mono',monospace;font-size:10px;color:var(--ink-meta)}
+.face{position:absolute;border:2px dashed rgba(242,163,60,.65);border-radius:6px;cursor:pointer;z-index:2}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px rgba(242,163,60,.25)}
+.face-chip{font-family:'Space Mono',monospace;position:absolute;bottom:-24px;left:50%;
+  transform:translateX(-50%);white-space:nowrap;font-size:10px;letter-spacing:.08em;
+  background:rgba(18,16,14,.85);color:var(--text);padding:3px 8px;border-radius:4px}
+.face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
+.controls{display:flex;flex-direction:column;gap:22px}
+.hint-card{border:1px dashed #3A3226;border-radius:10px;padding:18px 20px;font-size:14px;
+  color:var(--muted-warm);line-height:1.5}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:12px;padding:18px 20px}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:18px 20px}
+.label{display:block;font-size:13px;color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:13px;font-weight:500;border:1px solid var(--input-edge);background:var(--surface);
+  color:var(--text-dim);border-radius:999px;padding:7px 15px;cursor:pointer}
+.chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
+.era-card{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--edge);
+  border-radius:10px;padding:10px 12px;cursor:pointer}
+.era-card.on{background:var(--raised);border-color:var(--safelight)}
+.swatch{width:38px;height:38px;border-radius:6px;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:16px 18px;cursor:pointer}
+.engine-card.on{background:var(--raised);border-color:var(--safelight)}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:10px;
+  padding:15px 24px;font-size:16px;font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:'Space Mono',monospace;font-size:10px;color:var(--faint);text-align:center;letter-spacing:.05em}
+
+/* ------- developing overlay ------- */
+.dev-scrim{position:fixed;inset:0;background:rgba(14,11,8,.94);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:26px;z-index:50}
+.dev-print{background:var(--paper);padding:12px 12px 36px;box-shadow:0 0 60px rgba(242,163,60,.12);transform:rotate(-1deg)}
+.dev-photo{width:300px;aspect-ratio:4/3;background:#241D15;transition:filter 1.5s;overflow:hidden;position:relative}
+.dev-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.dev-bar{width:280px;height:3px;background:var(--edge);border-radius:2px;overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight);transition:width 1.5s}
+.dev-stage{font-family:'Space Mono',monospace;font-size:13px;color:var(--safelight);letter-spacing:.08em}
+.dev-stage .dot{animation:pulse 1.6s infinite}
+.dev-close{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.08em;cursor:pointer}
+
+/* ------- takes drawer ------- */
+.drawer{position:fixed;left:0;right:0;bottom:0;background:#1B1611;border-top:2px solid var(--kraft);
+  box-shadow:0 -20px 50px rgba(0,0,0,.6);padding:26px 44px 30px;z-index:60}
+.takes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:980px}
+.take{cursor:pointer;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:#171310}
+.take.on{border-color:var(--safelight);box-shadow:0 0 0 3px rgba(242,163,60,.2)}
+.take-frame{position:relative;aspect-ratio:16/9;background:#241D15;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.take-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.take-label{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--safelight);
+  position:absolute;top:8px;left:10px;z-index:2;background:rgba(18,16,14,.5);padding:2px 6px;border-radius:3px}
+.take-pick{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.08em;padding:10px 12px;color:var(--faint)}
+.take.on .take-pick{color:var(--safelight)}
+.keep-btn{border:none;border-radius:8px;padding:12px 22px;font-size:14px;font-weight:600}
+.keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
+.keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:8px;color:var(--text-dim);
+  font-size:14px;font-weight:500;padding:11px 20px}
+
+/* ------- quiet modal ------- */
+.modal-scrim{position:fixed;inset:0;background:rgba(14,11,8,.8);display:flex;align-items:center;
+  justify-content:center;z-index:70}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:12px;padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="overlays"></div>
+<input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" style="display:none">
+
+<script>
+"use strict";
+const $ = (sel, el) => (el || document).querySelector(sel);
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------------- design data (mirrors backend prompts.py) ---------------- */
+const OCCASIONS = {
+  "Christmas morning": "Motion like unwrapping and twinkling lights · fire crackle, paper rustle, distant carols",
+  "Birthday": "Candles flicker and blow out · singing murmur, party chatter, camera clicks",
+  "Ballgame": "Crowd rises, dad points at the field · crowd wash, vendor calls, distant PA",
+  "Beach vacation": "Waves lap, umbrellas flutter · surf, gulls, wind, a faint radio",
+  "Holiday dinner": "Steam off dishes, passing plates · cutlery, kitchen sounds, conversation",
+  "First day of school": "A wave from the sidewalk, the bus behind · birds, idling bus, chatter",
+};
+const ERAS = [
+  {id:"Kodachrome 60s–70s", note:"warm slide film, deep grain", filter:"sepia(.45) saturate(1.3) contrast(1.05)", grain:.5, sw:"linear-gradient(45deg,#8A5A30,#B5432E,#5C4430)"},
+  {id:"Faded 80s print", note:"washed color, soft focus", filter:"sepia(.2) saturate(.75) brightness(1.08)", grain:.3, sw:"linear-gradient(45deg,#9A8B72,#B8A88C,#7A8A7E)"},
+  {id:"90s camcorder", note:"tape softness, date stamp", filter:"saturate(1.1) contrast(1.12) hue-rotate(-6deg)", grain:.4, sw:"linear-gradient(45deg,#4A4E63,#6B6E85,#3A3E50)"},
+  {id:"Disposable 2000s", note:"hard flash, cool cast", filter:"saturate(1.2) brightness(1.1) contrast(1.15)", grain:.25, sw:"linear-gradient(45deg,#5C6E75,#8A9AA0,#44535A)"},
+];
+const ENGINES = [
+  {id:"sketch", title:"Sketch", sub:"Soft and dreamlike, like a memory half-recalled. Made on this computer — nothing leaves it.", meta:"LOCAL · ~4 MIN · FREE"},
+  {id:"restore", title:"Restore", sub:"Lifelike detail from a frontier model. Best saved for the keepers.", meta:"CLOUD · ~1 MIN · A FEW CENTS PER TAKE"},
+];
+const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds of the day…","Developing the takes…"];
+const ROTS = [-2.2, 1.8, -1.4, 0, 2, -1.8];
+const MTS  = [0, 18, 0, 14, 0, 20];
+const TAPES = [{left:"50%", rot:2}, null, {left:"38%", rot:-3}, null, null, {left:"52%", rot:2.5}];
+
+/* ---------------- state ---------------- */
+const state = {
+  screen: "album", tab: "EVERYTHING", photos: [],
+  photo: null, faces: [], tapped: [], directions: {}, scene: "",
+  occasion: null, era: "90s camcorder", engine: "sketch",
+  developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
+  toast: "",
+};
+let pollTimer = null, stageTimer = null, toastTimer = null;
+
+/* ---------------- api ---------------- */
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+async function refreshPhotos() { state.photos = await api("/api/photos"); }
+
+/* ---------------- helpers ---------------- */
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function era() { return ERAS.find(e => e.id === state.era) || ERAS[2]; }
+function showToast(msg) {
+  state.toast = msg; renderToast();
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { state.toast = ""; renderToast(); }, 4200);
+}
+function renderToast() {
+  $("#toast")?.remove();
+  if (state.toast) document.body.insertAdjacentHTML("beforeend",
+    `<div class="toast" id="toast">${esc(state.toast)}</div>`);
+}
+function quietModal(html) {
+  return new Promise(resolve => {
+    const wrap = document.createElement("div");
+    wrap.className = "modal-scrim";
+    wrap.innerHTML = `<div class="modal">${html}</div>`;
+    wrap.addEventListener("click", e => { if (e.target === wrap) { wrap.remove(); resolve(null); } });
+    wrap.querySelectorAll("[data-val]").forEach(b => b.addEventListener("click", () => {
+      const val = b.dataset.val === "__input__" ? ($("#modal-input", wrap)?.value ?? "") : b.dataset.val;
+      wrap.remove(); resolve(val);
+    }));
+    document.body.appendChild(wrap);
+    $("#modal-input", wrap)?.focus();
+  });
+}
+
+/* ================= The Attic (album) ================= */
+function albumTabs() {
+  const occ = [...new Set(state.photos.map(p => p.occasion).filter(Boolean))];
+  return ["EVERYTHING", ...occ.map(o => o.toUpperCase())];
+}
+function renderAlbum() {
+  const tabs = albumTabs();
+  if (!tabs.includes(state.tab)) state.tab = "EVERYTHING";
+  const prints = state.photos.filter(p =>
+    state.tab === "EVERYTHING" || (p.occasion || "").toUpperCase() === state.tab);
+  $("#app").innerHTML = `
+    <header class="attic-header">
+      <div class="wordmark">Reverie<span>.</span></div>
+      <div class="tagline">the shoebox from the attic</div>
+    </header>
+    <div class="tab-row">
+      ${tabs.map(t => `<span class="tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}">${esc(t)}</span>`).join("")}
+      <span class="tab" id="add-photo">+ ADD A PHOTO</span>
+      <div class="tab-rule"></div>
+    </div>
+    <div class="grid">
+      ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
+        : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
+    </div>`;
+  document.querySelectorAll(".tab[data-tab]").forEach(el =>
+    el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
+  $("#add-photo").addEventListener("click", () => $("#file-input").click());
+  prints.forEach((p, i) => {
+    const el = $(`[data-print="${p.id}"]`);
+    el.addEventListener("click", () => openPrint(p));
+    const vid = $("video", el);
+    if (vid && !reducedMotion) {
+      el.addEventListener("mouseenter", () => { vid.classList.add("playing"); vid.play().catch(() => {}); });
+      el.addEventListener("mouseleave", () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; });
+    }
+  });
+}
+function printCard(p, i) {
+  const rot = ROTS[i % ROTS.length], mt = MTS[i % MTS.length], tape = TAPES[i % TAPES.length];
+  const live = !!p.kept_clip;
+  let badge = "";
+  if (p.tender) badge = `<span class="badge tender-badge">◦ TENDER</span>`;
+  else if (live) badge = `<span class="badge live"><span class="dot">●</span> LIVE</span>`;
+  else if (p.developing) badge = `<span class="badge">DEVELOPING…</span>`;
+  const video = live && !p.tender
+    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata"></video>` : "";
+  return `
+    <div class="print ${p.tender ? "tender" : ""}" data-print="${esc(p.id)}"
+         style="transform:rotate(${rot}deg);margin-top:${mt}px">
+      ${tape ? `<div class="tape" style="left:${tape.left};transform:translateX(-50%) rotate(${tape.rot}deg)">${esc(p.date)}</div>` : ""}
+      <div class="paper">
+        <div class="frame"><img src="${esc(p.url)}" alt="${esc(p.caption || "photo")}" loading="lazy">${video}${badge}</div>
+        <div class="caption">${esc(p.caption)}</div>
+      </div>
+    </div>`;
+}
+async function openPrint(p) {
+  if (p.tender) {
+    const ok = await quietModal(`
+      <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">This one is marked tender.</div>
+      <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">Open it deliberately?</div>
+      <div style="display:flex;gap:12px">
+        <button class="keep-btn ready" data-val="open">Open</button>
+        <button class="secondary" data-val="">Not now</button>
+      </div>`);
+    if (ok !== "open") return;
+  }
+  state.photo = p;
+  state.tapped = []; state.directions = {}; state.scene = "";
+  state.occasion = p.occasion || null;
+  state.drawerOpen = false; state.take = null; state.takes = [];
+  state.screen = "direct";
+  state.faces = [];
+  renderDirect();
+  api(`/api/photos/${p.id}/faces`).then(f => { state.faces = f; if (state.screen === "direct") renderDirect(); }).catch(() => {});
+  // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
+  // the drawer; one still developing resumes polling so the drawer appears when done.
+  const latest = p.clip;
+  if (latest?.batch_id && !p.kept_clip && (latest.status === "done" || p.developing)) {
+    state.batch = latest.batch_id;
+    clearInterval(pollTimer); clearInterval(stageTimer);
+    pollBatch();
+    if (p.developing) pollTimer = setInterval(pollBatch, 3000);
+  }
+}
+
+/* ================= Direct this Memory ================= */
+function faceCap() { return state.engine === "sketch" ? 2 : 99; }
+function renderDirect() {
+  const p = state.photo, e = era();
+  const stamp = state.era.toUpperCase() + (state.era === "90s camcorder" ? " · " + p.date : "");
+  $("#app").innerHTML = `
+    <header class="direct-header">
+      <span class="crumb" id="back">← THE SHOEBOX</span>
+      <div class="serif" style="font-size:26px">Direct this memory</div>
+      <div class="hand" style="font-size:22px;color:var(--kraft)">${esc(p.caption)}</div>
+    </header>
+    <div class="direct-grid">
+      <div>
+        <div class="direct-paper">
+          <div class="direct-photo" style="filter:${e.filter}">
+            <img src="${esc(p.url)}" alt="${esc(p.caption || "photo")}">
+            ${state.faces.map((f, i) => faceBox(f, i)).join("")}
+            <div class="grain" style="opacity:${e.grain * .5}"></div>
+          </div>
+          <div class="paper-foot"><span>${esc(stamp)}</span><span>the original is never modified</span></div>
+        </div>
+        <div class="mono" style="margin-top:14px;font-size:11px;color:var(--muted);letter-spacing:.05em">
+          tap a face to direct that person · the style preview updates with the era</div>
+        <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:10px;color:var(--faint);letter-spacing:.08em">
+          ${p.kept_clip ? `<span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
+          <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
+        </div>
+      </div>
+      <div class="controls">
+        ${state.tapped.length === 0 ? `<div class="hint-card">Tap a face in the photo to give someone a direction — <em>what does she do next?</em></div>` : ""}
+        ${state.tapped.map(personCard).join("")}
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
+            <label class="label">What happens in the scene?</label>
+            <span class="mono" id="suggest" style="font-size:10px;color:var(--kraft);letter-spacing:.08em;cursor:pointer;white-space:nowrap">SUGGEST ONE</span>
+          </div>
+          <textarea id="scene" placeholder="e.g. snow starts falling outside the window">${esc(state.scene)}</textarea>
+        </div>
+        <div>
+          <div class="sect">OCCASION PACK</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${Object.keys(OCCASIONS).map(o => `<span class="chip ${o === state.occasion ? "on" : ""}" data-occ="${esc(o)}">${esc(o)}</span>`).join("")}
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5">${esc(state.occasion ? OCCASIONS[state.occasion] : "")}</div>
+        </div>
+        <div>
+          <div class="sect">ERA</div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+            ${ERAS.map(er => `
+              <div class="era-card ${er.id === state.era ? "on" : ""}" data-era="${esc(er.id)}">
+                <div class="swatch" style="background:${er.sw}"></div>
+                <div><div style="font-size:13px;font-weight:600">${esc(er.id)}</div>
+                <div class="mono" style="font-size:10px;color:var(--muted)">${esc(er.note)}</div></div>
+              </div>`).join("")}
+          </div>
+        </div>
+        <div>
+          <div class="sect">HOW TO IMAGINE IT</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            ${ENGINES.map(g => `
+              <div class="engine-card ${g.id === state.engine ? "on" : ""}" data-engine="${esc(g.id)}">
+                <div class="serif" style="font-size:16px;margin-bottom:4px">${esc(g.title)}</div>
+                <div style="font-size:12.5px;color:var(--text-dim);line-height:1.5;margin-bottom:8px">${esc(g.sub)}</div>
+                <div class="mono" style="font-size:10px;color:var(--muted);letter-spacing:.04em">${esc(g.meta)}</div>
+              </div>`).join("")}
+          </div>
+        </div>
+        <button class="primary" id="imagine">Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
+        <div class="foot-note">every result is an imagining of the moment — never recovered footage</div>
+      </div>
+    </div>
+    <div id="drawer-mount"></div>`;
+  $("#back").addEventListener("click", async () => {
+    state.screen = "album"; state.drawerOpen = false;
+    await refreshPhotos().catch(() => {}); renderAlbum();
+  });
+  document.querySelectorAll(".face").forEach(el => el.addEventListener("click", () => tapFace(+el.dataset.idx)));
+  document.querySelectorAll("[data-close-person]").forEach(el =>
+    el.addEventListener("click", e => { e.stopPropagation();
+      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect(); }));
+  document.querySelectorAll("[data-dir-field]").forEach(el => el.addEventListener("input", () => {
+    const idx = +el.dataset.person, d = state.directions[idx] || (state.directions[idx] = {action:"", line:""});
+    d[el.dataset.dirField] = el.value;
+  }));
+  $("#scene").addEventListener("input", e => { state.scene = e.target.value; });
+  $("#suggest").addEventListener("click", suggestScene);
+  document.querySelectorAll("[data-occ]").forEach(el =>
+    el.addEventListener("click", () => { state.occasion = el.dataset.occ; renderDirect(); }));
+  document.querySelectorAll("[data-era]").forEach(el =>
+    el.addEventListener("click", () => { state.era = el.dataset.era; renderDirect(); }));
+  document.querySelectorAll("[data-engine]").forEach(el =>
+    el.addEventListener("click", () => {
+      state.engine = el.dataset.engine;
+      if (state.tapped.length > faceCap()) state.tapped = state.tapped.slice(0, faceCap());
+      renderDirect();
+    }));
+  $("#imagine").addEventListener("click", imagine);
+  $("#remove-photo").addEventListener("click", removePhoto);
+  $("#discard-kept")?.addEventListener("click", discardKept);
+  if (state.drawerOpen) renderDrawer();
+}
+async function suggestScene() {
+  const btn = $("#suggest"); if (!btn || btn.dataset.busy) return;
+  btn.dataset.busy = "1"; btn.textContent = "LOOKING AT THE PHOTO…";
+  try {
+    const r = await api(`/api/photos/${state.photo.id}/suggest`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({occasion: state.occasion, era: state.era}),
+    });
+    state.scene = r.scene;
+    const ta = $("#scene"); if (ta) { ta.value = r.scene; ta.focus(); }
+  } catch (err) { showToast(err.message); }
+  const b = $("#suggest"); if (b) { delete b.dataset.busy; b.textContent = "SUGGEST ANOTHER"; }
+}
+async function discardKept() {
+  const p = state.photo;
+  const ok = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Discard the live imagining?</div>
+    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">The print goes back to a still. The original photo stays.</div>
+    <div style="display:flex;gap:12px">
+      <button class="keep-btn ready" data-val="discard">Discard</button>
+      <button class="secondary" data-val="">Keep it</button>
+    </div>`);
+  if (ok !== "discard") return;
+  try { await api(`/api/clips/${p.kept_clip.id}`, {method: "DELETE"}); }
+  catch (err) { return showToast("Could not discard: " + err.message); }
+  await refreshPhotos().catch(() => {});
+  state.photo = state.photos.find(x => x.id === p.id) || {...p, kept_clip: null};
+  renderDirect();
+  showToast("Discarded. The print is a still again.");
+}
+async function removePhoto() {
+  const p = state.photo;
+  const ok = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Remove this print?</div>
+    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      The photo and every imagining of it leave the shoebox. This can't be undone.</div>
+    <div style="display:flex;gap:12px">
+      <button class="keep-btn ready" data-val="remove">Remove</button>
+      <button class="secondary" data-val="">Keep it</button>
+    </div>`);
+  if (ok !== "remove") return;
+  try { await api(`/api/photos/${p.id}`, {method: "DELETE"}); }
+  catch (err) { return showToast("Could not remove: " + err.message); }
+  clearInterval(pollTimer); clearInterval(stageTimer);
+  state.batch = null; state.drawerOpen = false; state.screen = "album";
+  await refreshPhotos().catch(() => {});
+  renderAlbum();
+  showToast("Removed from the shoebox.");
+}
+function faceBox(f, i) {
+  const on = state.tapped.includes(i);
+  return `<div class="face ${on ? "on" : ""}" data-idx="${i}"
+    style="left:${f.l}%;top:${f.t}%;width:${f.w}%;height:${f.h}%">
+    <span class="face-chip">${esc(f.name)}</span></div>`;
+}
+function tapFace(i) {
+  if (state.tapped.includes(i)) state.tapped = state.tapped.filter(x => x !== i);
+  else if (state.tapped.length >= faceCap())
+    return showToast("Sketch can direct two people at most — try Restore for more.");
+  else state.tapped = [...state.tapped, i];
+  renderDirect();
+}
+function personCard(idx) {
+  const f = state.faces[idx]; if (!f) return "";
+  const d = state.directions[idx] || {action:"", line:""};
+  const first = f.name.split(",")[0];
+  return `
+    <div class="person-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <span class="serif" style="font-size:17px;color:#E9C98F">${esc(f.name)}</span>
+        <span class="mono" style="font-size:10px;color:var(--muted);cursor:pointer" data-close-person="${idx}">CLEAR</span>
+      </div>
+      <label class="label">What does ${esc(first)} do next?</label>
+      <textarea data-dir-field="action" data-person="${idx}"
+        placeholder="e.g. looks up and smiles at the camera">${esc(d.action)}</textarea>
+      <label class="label" style="margin-top:12px">What do they say? <span style="color:var(--faint)">(optional — spoken in their voice)</span></label>
+      <input type="text" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
+    </div>`;
+}
+
+/* ================= imagine → developing → takes ================= */
+async function imagine() {
+  const p = state.photo;
+  const directions = state.tapped.map(i => ({
+    name: state.faces[i].name,
+    action: (state.directions[i] || {}).action || "",
+    line: (state.directions[i] || {}).line || "",
+  }));
+  let res;
+  try {
+    res = await api(`/api/photos/${p.id}/animate`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        scene: state.scene, directions, occasion: state.occasion, era: state.era,
+        engine: state.engine, takes: state.engine === "restore" ? 3 : 1,
+      }),
+    });
+  } catch (err) { return showToast("Could not start: " + err.message); }
+  state.batch = res.batch_id; state.takes = []; state.take = null;
+  state.developing = true; state.stage = 0; state.drawerOpen = false;
+  renderDeveloping();
+  clearInterval(stageTimer);
+  const stageMs = (state.engine === "sketch" ? 240000 : 60000) / 3;
+  stageTimer = setInterval(() => {
+    if (state.stage < 2) { state.stage++; renderDeveloping(); }
+  }, stageMs);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(pollBatch, 3000);
+}
+async function pollBatch() {
+  if (!state.batch) return clearInterval(pollTimer);
+  let b;
+  try { b = await api(`/api/batches/${state.batch}`); } catch { return; }
+  const done = b.takes.filter(t => t.status === "done");
+  const pending = b.takes.filter(t => t.status === "queued" || t.status === "running");
+  if (done.length && pending.length && state.stage < 3) { state.stage = 3; renderDeveloping(); }
+  if (!pending.length) {
+    clearInterval(pollTimer); clearInterval(stageTimer);
+    state.takes = done;
+    const failed = b.takes.filter(t => t.status === "error");
+    if (state.developing) { state.developing = false; renderDeveloping(); }
+    if (!done.length) {
+      showToast("The imagining failed: " + (failed[0]?.error || "unknown error").slice(0, 120));
+      refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); });
+      return;
+    }
+    if (state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
+    else { refreshPhotos().then(renderAlbum); }
+  }
+}
+function renderDeveloping() {
+  $("#dev")?.remove();
+  if (!state.developing) return;
+  const p = state.photo;
+  const bright = .35 + (state.stage / 3) * .65;
+  document.body.insertAdjacentHTML("beforeend", `
+    <div class="dev-scrim" id="dev">
+      <div class="dev-print"><div class="dev-photo" style="filter:sepia(.9) contrast(.6) brightness(${bright})">
+        <img src="${esc(p.url)}" alt=""></div></div>
+      <div class="dev-bar"><div style="width:${(state.stage + 1) / 4 * 100}%"></div></div>
+      <div class="dev-stage"><span class="dot">●</span>&nbsp; ${esc(STAGES[state.stage])}</div>
+      <div class="foot-note">${state.engine === "sketch" ? "ABOUT 4 MINUTES ON YOUR MACHINE" : "ABOUT A MINUTE IN THE CLOUD"}</div>
+      <div class="dev-close" id="dev-close">CLOSE — IT KEEPS DEVELOPING</div>
+    </div>`);
+  $("#dev-close").addEventListener("click", async () => {
+    state.developing = false; $("#dev")?.remove();
+    if (state.screen === "direct") {
+      state.screen = "album"; await refreshPhotos().catch(() => {}); renderAlbum();
+    }
+  });
+}
+function renderDrawer() {
+  const mount = $("#drawer-mount"); if (!mount) return;
+  const n = state.takes.length;
+  const countWord = ["", "one imagining", "two imaginings", "three imaginings"][n] || `${n} imaginings`;
+  mount.innerHTML = state.drawerOpen ? `
+    <div class="drawer">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
+        <div style="display:flex;align-items:baseline;gap:14px">
+          <span class="serif" style="font-size:20px">The takes</span>
+          <span class="hand" style="font-size:20px;color:var(--kraft)">${countWord} of the moment</span>
+        </div>
+        <span class="mono" style="font-size:11px;color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
+      </div>
+      <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
+        ${state.takes.map((t, i) => `
+          <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
+            <div class="take-frame">
+              <span class="take-label">TAKE 0${i + 1}</span>
+              <video src="${esc(t.url)}" muted loop playsinline preload="metadata"></video>
+            </div>
+            <div class="take-pick" style="display:flex;justify-content:space-between;gap:8px">
+              <span>${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
+              <span data-discard="${i}" style="color:var(--faint);cursor:pointer">DISCARD</span>
+            </div>
+          </div>`).join("")}
+      </div>
+      <div style="display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap">
+        <button class="keep-btn ${state.take === null ? "waiting" : "ready"}" id="keep">
+          ${state.take === null ? "Choose a take first" : "Keep this imagining"}</button>
+        <button class="secondary" id="reroll">Imagine again</button>
+        <span class="foot-note">nothing is kept until one feels right · the original stays untouched</span>
+      </div>
+    </div>` : "";
+  if (!state.drawerOpen) return;
+  $("#close-drawer").addEventListener("click", () => { state.drawerOpen = false; renderDrawer(); });
+  mount.querySelectorAll("[data-discard]").forEach(el => el.addEventListener("click", async e => {
+    e.stopPropagation();
+    const i = +el.dataset.discard, t = state.takes[i];
+    const ok = await quietModal(`
+      <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Discard take 0${i + 1}?</div>
+      <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">It leaves the shoebox for good. The photo stays.</div>
+      <div style="display:flex;gap:12px">
+        <button class="keep-btn ready" data-val="discard">Discard</button>
+        <button class="secondary" data-val="">Keep it around</button>
+      </div>`);
+    if (ok !== "discard") return;
+    try { await api(`/api/clips/${t.id}`, {method: "DELETE"}); }
+    catch (err) { return showToast("Could not discard: " + err.message); }
+    state.takes = state.takes.filter((_, j) => j !== i);
+    state.take = state.take === i ? null : (state.take > i ? state.take - 1 : state.take);
+    if (!state.takes.length) { state.drawerOpen = false; state.batch = null; }
+    renderDrawer();
+    showToast("Discarded. The print is unchanged.");
+  }));
+  mount.querySelectorAll(".take").forEach(el => {
+    el.addEventListener("click", () => { state.take = +el.dataset.take; renderDrawer(); });
+    const vid = $("video", el);
+    if (vid && !reducedMotion) {
+      el.addEventListener("mouseenter", () => vid.play().catch(() => {}));
+      el.addEventListener("mouseleave", () => { vid.pause(); vid.currentTime = 0; });
+    }
+  });
+  $("#keep").addEventListener("click", async () => {
+    if (state.take === null) return;
+    try { await api(`/api/clips/${state.takes[state.take].id}/keep`, {method: "POST"}); }
+    catch (err) { return showToast("Could not keep: " + err.message); }
+    state.drawerOpen = false; state.screen = "album";
+    await refreshPhotos().catch(() => {});
+    renderAlbum();
+    showToast("Kept. The print is live — the original stays untouched.");
+  });
+  $("#reroll").addEventListener("click", () => { state.drawerOpen = false; renderDrawer(); imagine(); });
+}
+
+/* ================= upload ================= */
+$("#file-input").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const caption = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">A caption for this one?</div>
+    <input type="text" id="modal-input" placeholder="e.g. the year of the train set" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button class="keep-btn ready" data-val="__input__">Add to the shoebox</button>
+      <button class="secondary" data-val="">Skip</button>
+    </div>`);
+  if (caption === null) return;
+  const fd = new FormData();
+  fd.append("file", file);
+  try {
+    await fetch(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
+    await refreshPhotos(); renderAlbum();
+  } catch { showToast("Upload failed."); }
+});
+
+/* ================= boot ================= */
+(async () => {
+  try { await refreshPhotos(); } catch {}
+  renderAlbum();
+  setInterval(async () => {  // quiet refresh keeps DEVELOPING badges honest
+    if (state.screen === "album" && !state.developing) {
+      try { await refreshPhotos(); renderAlbum(); } catch {}
+    }
+  }, 15000);
+})();
+</script>
+</body>
+</html>

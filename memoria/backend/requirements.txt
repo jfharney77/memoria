@@ -1,0 +1,17 @@
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+# local video generation
+torch            # install the CUDA build matching your driver first: https://pytorch.org
+diffusers>=0.32
+transformers
+accelerate
+sentencepiece
+tiktoken
+protobuf
+imageio[ffmpeg]
+# cloud backend (optional)
+fal-client
+# phase 2 (optional)
+# chatterbox-tts

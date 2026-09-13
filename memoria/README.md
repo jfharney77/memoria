@@ -1,0 +1,41 @@
+# Memoria — living photo album
+
+Turn still photos into 5-second living memories, locally on an 8 GB GPU (or via a frontier cloud model). See `SPEC.md` for the full spec, model rationale, and Phase 2/3 roadmap (voices + ambience).
+
+## Quick start
+
+```bash
+cd memoria
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+# 1. Install PyTorch with CUDA for your system (pick command at pytorch.org), then:
+pip install -r backend/requirements.txt
+# 2. Run the server
+uvicorn backend.app:app --port 8000
+# 3. Open http://localhost:8000
+```
+
+Upload a photo, click it, add an optional "what happens next" prompt, and press **Develop into video**. First run downloads LTX-Video (~10 GB to disk); a 5 s clip at 704×480 takes a few minutes on an 8 GB card.
+
+## Cloud backend (better quality)
+
+```bash
+export FAL_KEY=your_key            # fal.ai
+export FAL_MODEL=fal-ai/wan-i2v    # or a Kling/Veo image-to-video endpoint
+```
+Then pick "Cloud (fal.ai)" in the animate dialog.
+
+## Tuning for 8 GB
+
+- Env vars: `NUM_FRAMES` (default 121 ≈ 5 s), `NUM_STEPS` (default 30 — drop to 8 if you switch `LTX_MODEL` to a distilled checkpoint).
+- If you OOM: close anything else using the GPU, lower resolution in `backend/generation/video.py`, or add `pipe.enable_attention_slicing()`.
+
+## Layout
+
+```
+backend/app.py               FastAPI server + job queue + SQLite
+backend/generation/video.py  LTX-Video local + fal.ai cloud backends
+backend/generation/voice.py  Phase 2: Chatterbox voice cloning (stub)
+backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
+frontend/index.html          the album UI
+data/                        photos, clips, database (created at runtime)
+```

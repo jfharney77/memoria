@@ -1,0 +1,23 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node / build output
+node_modules/
+dist/
+build/
+
+# Secrets / local config
+.env
+.env.*
+
+# Runtime data (user photos, generated clips, SQLite db) - back up by copying data/
+memoria/data/
+
+# OS / editor
+.DS_Store
+*.swp
