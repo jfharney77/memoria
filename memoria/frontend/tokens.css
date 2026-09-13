@@ -1,0 +1,119 @@
+/* Reverie design tokens — the single source for colour, type, spacing, radii, shadow, motion.
+
+   Extracted from design_handoff_reverie/Reverie Prototype.dc.html (canonical) and its README.
+   frontend/index.html consumes these through var(); it must not define custom properties or
+   raw colours of its own. tests/test_tokens.py enforces both directions: every chrome colour,
+   font size and radius in the prototype is a token here, and index.html uses no raw values.
+
+   The "app additions" group holds the few values the prototype has no screen for
+   (quiet modals, error states). Keep it short; anything new that looks like it belongs in
+   the prototype should be checked against it first. */
+:root {
+  /* ---------- colour: surfaces (dark room) ---------- */
+  --bg: #171310;              /* page; also input fill */
+  --bg-mid: #1C1610;          /* page gradient midpoint */
+  --surface: #1E1811;         /* cards, chips */
+  --raised: #241D15;          /* selected / raised; photo placeholder */
+  --person: #221C14;          /* person card */
+  --drawer: #1B1611;          /* takes drawer */
+  --edge: #2C2620;            /* card borders, progress track */
+  --input-edge: #322A1F;      /* inputs, inactive tabs, secondary buttons */
+  --hint-edge: #3A3226;       /* dashed hint card */
+
+  /* ---------- colour: paper ---------- */
+  --paper: #F0EADD;           /* print border */
+  --paper-tender: #E4DCCB;
+  --ink: #4A3E2E;             /* handwritten captions on paper */
+  --ink-title: #3B3126;
+  --ink-meta: #8B7E66;        /* print metadata */
+  --tape: rgba(214,199,164,.88);
+
+  /* ---------- colour: text ---------- */
+  --text: #E9E2D5;
+  --text-dim: #C9BFA9;
+  --muted: #8C8375;
+  --muted-warm: #A99878;
+  --faint: #6B5D45;
+  --person-name: #E9C98F;
+
+  /* ---------- colour: accents ---------- */
+  --safelight: #F2A33C;       /* LIVE badge, selection, primary buttons */
+  --on-accent: #1A1206;
+  --kraft: #C9A96B;           /* tabs, handwritten accents, drawer border */
+  --on-kraft: #2A2014;        /* active tab text */
+  --red-stamp: #B5432E;       /* date stamps (slide-mount treatment) */
+  --error: #C4543A;
+
+  /* ---------- colour: translucent ---------- */
+  --safelight-dash: rgba(242,163,60,.65);   /* untapped face outline */
+  --safelight-ring: rgba(242,163,60,.25);   /* tapped face glow */
+  --safelight-ring-soft: rgba(242,163,60,.2); /* selected take glow */
+  --safelight-glow: rgba(242,163,60,.12);   /* developing print halo */
+  --scrim-deep: rgba(14,11,8,.94);          /* developing overlay */
+  --badge-scrim: rgba(18,16,14,.78);
+  --badge-scrim-soft: rgba(18,16,14,.6);    /* tender badge */
+  --chip-scrim: rgba(18,16,14,.85);         /* face name chip */
+  --grain-speck: rgba(255,255,255,.5);
+  --swatch-inset: rgba(0,0,0,.3);
+
+  /* ---------- type ---------- */
+  --font-display: 'Young Serif', serif;
+  --font-ui: 'Instrument Sans', sans-serif;
+  --font-mono: 'Space Mono', monospace;
+  --font-hand: 'Caveat', cursive;
+
+  --type-9: 9px;      /* tape date label */
+  --type-10: 10px;    /* badges, stamps, mono notes */
+  --type-11: 11px;    /* section labels, CLOSE */
+  --type-12: 12px;    /* tabs, crumb, toast, occasion description */
+  --type-12-5: 12.5px;/* small body (engine copy) */
+  --type-13: 13px;    /* labels, chips, dev stage */
+  --type-14: 14px;    /* body, inputs, keep buttons */
+  --type-16: 16px;    /* card titles, primary button */
+  --type-17: 17px;    /* person name */
+  --type-20: 20px;    /* drawer title, Caveat flavour line */
+  --type-21: 21px;    /* print caption */
+  --type-22: 22px;    /* Caveat print caption in header */
+  --type-24: 24px;    /* Caveat tagline */
+  --type-26: 26px;    /* h2 "Direct this memory" */
+  --type-42: 42px;    /* h1 wordmark */
+
+  /* ---------- spacing ---------- */
+  --gutter: 44px;             /* page gutter */
+  --grid-gap-row: 44px;
+  --grid-gap-col: 34px;
+  --column-gap: 34px;         /* Direct screen photo | controls */
+  --controls-gap: 22px;
+  --card-pad: 18px 20px;
+  --print-pad: 12px 12px 40px; /* caption band at the bottom */
+
+  /* ---------- radii ---------- */
+  --radius-2: 2px;    /* progress bar */
+  --radius-4: 4px;    /* badges, chips on photos */
+  --radius-6: 6px;    /* face boxes, swatches */
+  --radius-8: 8px;    /* inputs, tabs, toast, keep buttons */
+  --radius-10: 10px;  /* era/take tiles, primary button, hint card */
+  --radius-12: 12px;  /* cards */
+  --radius-pill: 999px;
+
+  /* ---------- shadows ---------- */
+  --shadow-print: 0 10px 26px rgba(0,0,0,.55);
+  --shadow-print-tender: 0 5px 14px rgba(0,0,0,.4);
+  --shadow-direct-print: 0 12px 30px rgba(0,0,0,.55);
+  --shadow-tape: 0 1px 3px rgba(0,0,0,.4);
+  --shadow-toast: 0 10px 30px rgba(0,0,0,.6);
+  --shadow-drawer: 0 -20px 50px rgba(0,0,0,.6);
+
+  /* ---------- motion ---------- */
+  --dur-hover: .2s;
+  --dur-era: .4s;
+  --dur-develop: 1.5s;
+  --pulse-period: 1.6s;
+
+  /* ---------- app additions (no prototype screen) ---------- */
+  --type-18: 18px;                          /* quiet modal title */
+  --radius-3: 3px;                          /* take label */
+  --scrim: rgba(14,11,8,.8);                /* quiet modal */
+  --label-scrim: rgba(18,16,14,.5);         /* take label */
+  --shadow-modal: 0 20px 60px rgba(0,0,0,.6);
+}

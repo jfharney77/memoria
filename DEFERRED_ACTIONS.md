@@ -42,7 +42,7 @@ deletion cannot be undone from history. Make a backup first.
 **Check first.** Start the app once so the adoption runs, then:
 ```bash
 cd memoria
-cp -a data ../memoria-data-backup-$(date +%F)          # data/ is gitignored: back it up
+cp -a data ~/memoria-data-backup-$(date +%F)           # data/ is gitignored: back it up
 sqlite3 data/memoria.db "SELECT id, filename, sha256, original FROM photos WHERE original IS NULL;"
 # ^ must print nothing: every photo points at the store
 for f in data/photos/*; do
@@ -55,4 +55,29 @@ done
 **Do.**
 ```bash
 cd memoria && rm data/photos/*        # keep the empty dir; the /media/photos mount expects it
+```
+
+## 3. Delete the unpacked handoff zip (spec item 5)
+
+**What.** Remove `design_handoff_reverie/New app UX design.zip`.
+
+**Why.** Item 5 says to unpack the zip and delete it so the handoff has one copy. Its five files
+are already unpacked. They are byte-identical to the files now in `design_handoff_reverie/`
+(the doubled directory was flattened with `git mv`), so the zip is a redundant copy.
+
+**Check first.**
+```bash
+tmp=$(mktemp -d) && unzip -q "design_handoff_reverie/New app UX design.zip" -d "$tmp"
+diff -r "$tmp/design_handoff_reverie" design_handoff_reverie \
+  -x README.md -x "New app UX design.zip" && echo "dc.html files identical"
+diff <(tail -n +9 design_handoff_reverie/README.md) "$tmp/design_handoff_reverie/README.md" \
+  && echo "README identical apart from the read-only notice"
+git log --oneline -- "design_handoff_reverie/New app UX design.zip"   # in history
+```
+(The README gained an 8-line read-only notice at the top, so it is compared without that header.)
+
+**Do.**
+```bash
+git rm "design_handoff_reverie/New app UX design.zip"
+git commit -m "Remove handoff zip; its contents are unpacked in design_handoff_reverie/"
 ```

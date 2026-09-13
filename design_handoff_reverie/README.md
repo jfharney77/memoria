@@ -1,3 +1,11 @@
+> **Read-only reference.** This handoff is a pinned snapshot of the Reverie design
+> (unpacked from `New app UX design.zip`, received 2026-08-21). Don't edit these files to
+> match the app; change the app to match them. Design tokens extracted from the prototype
+> live in `memoria/frontend/tokens.css` (checked by `memoria/tests/test_tokens.py`), and
+> dated screenshot comparisons against `Reverie Prototype.dc.html` live in
+> `memoria/design_checks/` (run `memoria/scripts/visual_compare.py`). A new design session
+> means a new handoff directory, not edits here.
+
 # Handoff: Reverie — "Direct this Memory" flow + The Attic album
 
 ## Overview

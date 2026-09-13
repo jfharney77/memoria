@@ -6,157 +6,150 @@
 <title>Reverie</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/tokens.css">
 <style>
-:root{
-  --bg:#171310; --surface:#1E1811; --raised:#241D15; --person:#221C14;
-  --edge:#2C2620; --input-edge:#322A1F;
-  --paper:#F0EADD; --paper-tender:#E4DCCB;
-  --ink:#4A3E2E; --ink-title:#3B3126; --ink-meta:#8B7E66;
-  --text:#E9E2D5; --text-dim:#C9BFA9; --muted:#8C8375; --muted-warm:#A99878; --faint:#6B5D45;
-  --safelight:#F2A33C; --on-accent:#1A1206; --kraft:#C9A96B; --tape:rgba(214,199,164,.88);
-  --error:#C4543A;
-}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:linear-gradient(160deg,#171310 0%,#1C1610 55%,#171310 100%);
-  color:var(--text);font-family:'Instrument Sans',sans-serif}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
+  color:var(--text);font-family:var(--font-ui)}
 a{color:var(--safelight);text-decoration:none} a:hover{color:var(--text)}
-.serif{font-family:'Young Serif',serif}
-.mono{font-family:'Space Mono',monospace}
-.hand{font-family:'Caveat',cursive}
-textarea,input[type=text]{width:100%;background:#171310;color:var(--text);border:1px solid var(--input-edge);
-  border-radius:8px;padding:10px 12px;font-family:'Instrument Sans',sans-serif;font-size:14px;outline:none}
+.serif{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono)}
+.hand{font-family:var(--font-hand)}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--input-edge);
+  border-radius:var(--radius-8);padding:10px 12px;font-family:var(--font-ui);font-size:var(--type-14);outline:none}
 textarea{min-height:52px;resize:vertical}
 textarea:focus,input:focus{border-color:var(--safelight)}
-button{font-family:'Instrument Sans',sans-serif;cursor:pointer}
+button{font-family:var(--font-ui);cursor:pointer}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes drift{0%{background-position:0 0}100%{background-position:120px 80px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ------- album (The Attic) ------- */
-.attic-header{padding:46px 44px 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
-.wordmark{font-family:'Young Serif',serif;font-size:42px;letter-spacing:.5px}
+.attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
 .wordmark span{color:var(--safelight)}
-.tagline{font-family:'Caveat',cursive;font-size:24px;color:var(--kraft);transform:rotate(-1.5deg)}
-.tab-row{padding:22px 44px 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
-.tab{font-family:'Space Mono',monospace;font-size:12px;letter-spacing:.08em;padding:8px 18px 10px;
-  border-radius:8px 8px 0 0;background:var(--raised);color:var(--muted-warm);
+.tagline{font-family:var(--font-hand);font-size:var(--type-24);color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px var(--gutter) 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:var(--font-mono);font-size:var(--type-12);letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:var(--radius-8) var(--radius-8) 0 0;background:var(--raised);color:var(--muted-warm);
   border:1px solid var(--input-edge);border-bottom:none;cursor:pointer;white-space:nowrap}
-.tab.active{font-weight:700;background:var(--kraft);color:#2A2014;padding:10px 20px 12px;
+.tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;
   border:none;transform:translateY(1px)}
 .tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
-.grid{padding:0 44px 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:44px 34px}
-.print{cursor:pointer;position:relative;transition:transform .2s}
+.grid{padding:0 var(--gutter) 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+.print{cursor:pointer;position:relative;transition:transform var(--dur-hover)}
 .print:hover{transform:rotate(0deg) scale(1.03)!important}
-.paper{background:var(--paper);padding:12px 12px 40px;box-shadow:0 10px 26px rgba(0,0,0,.55);position:relative}
+.paper{background:var(--paper);padding:var(--print-pad);box-shadow:var(--shadow-print);position:relative}
 .print.tender{opacity:.85}
-.print.tender .paper{background:var(--paper-tender);box-shadow:0 5px 14px rgba(0,0,0,.4)}
-.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:#241D15;
+.print.tender .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--raised);
   display:flex;align-items:center;justify-content:center}
 .frame img,.frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .frame video{opacity:0}
 .frame video.playing{opacity:1}
-.tape{font-family:'Space Mono',monospace;position:absolute;top:-12px;width:86px;height:26px;
-  background:var(--tape);box-shadow:0 1px 3px rgba(0,0,0,.4);z-index:2;display:flex;align-items:center;
-  justify-content:center;font-size:9px;color:var(--faint);letter-spacing:.1em}
-.badge{font-family:'Space Mono',monospace;position:absolute;top:8px;left:8px;font-size:10px;
-  letter-spacing:.12em;padding:3px 9px;border-radius:4px;background:rgba(18,16,14,.78);color:var(--text);z-index:2}
+.tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;
+  background:var(--tape);box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;
+  justify-content:center;font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+.badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);
+  letter-spacing:.12em;padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
 .badge.live{color:var(--safelight)}
-.badge.live .dot{animation:pulse 1.6s infinite}
-.badge.tender-badge{top:auto;left:8px;bottom:8px;background:rgba(18,16,14,.6);color:var(--text-dim)}
+.badge.live .dot{animation:pulse var(--pulse-period) infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
 .caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;
-  font-family:'Caveat',cursive;font-size:21px;color:var(--ink)}
+  font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
 .empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);
-  font-family:'Caveat',cursive;font-size:26px}
+  font-family:var(--font-hand);font-size:var(--type-26)}
 .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);
-  border:1px solid var(--kraft);border-radius:8px;padding:12px 22px;font-family:'Space Mono',monospace;
-  font-size:12px;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.6);z-index:80}
+  border:1px solid var(--kraft);border-radius:var(--radius-8);padding:12px 22px;font-family:var(--font-mono);
+  font-size:var(--type-12);color:var(--text);box-shadow:var(--shadow-toast);z-index:80}
 
 /* ------- Direct this Memory ------- */
-.direct-header{padding:34px 44px 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
-.crumb{font-family:'Space Mono',monospace;font-size:12px;color:var(--kraft);letter-spacing:.08em;cursor:pointer}
-.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:34px;
-  padding:0 44px 60px;align-items:start}
+.direct-header{padding:34px var(--gutter) 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:var(--font-mono);font-size:var(--type-12);color:var(--kraft);letter-spacing:.08em;cursor:pointer}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--column-gap);
+  padding:0 var(--gutter) 60px;align-items:start}
 @media (max-width:900px){.direct-grid{grid-template-columns:1fr}}
-.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:0 12px 30px rgba(0,0,0,.55);
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:var(--shadow-direct-print);
   position:sticky;top:24px}
-.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:#241D15;transition:filter .4s}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--raised);transition:filter var(--dur-era)}
 .direct-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .grain{position:absolute;inset:0;pointer-events:none;mix-blend-mode:overlay;
-  background:repeating-conic-gradient(rgba(255,255,255,.5) 0% .0001%, transparent .0002% .0004%);
+  background:repeating-conic-gradient(var(--grain-speck) 0% .0001%, transparent .0002% .0004%);
   background-size:7px 7px;animation:drift 1.2s steps(4) infinite}
 .paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;
-  align-items:center;padding:0 16px;font-family:'Space Mono',monospace;font-size:10px;color:var(--ink-meta)}
-.face{position:absolute;border:2px dashed rgba(242,163,60,.65);border-radius:6px;cursor:pointer;z-index:2}
-.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px rgba(242,163,60,.25)}
-.face-chip{font-family:'Space Mono',monospace;position:absolute;bottom:-24px;left:50%;
-  transform:translateX(-50%);white-space:nowrap;font-size:10px;letter-spacing:.08em;
-  background:rgba(18,16,14,.85);color:var(--text);padding:3px 8px;border-radius:4px}
+  align-items:center;padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta)}
+.face{position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);cursor:pointer;z-index:2}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
+.face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;
+  transform:translateX(-50%);white-space:nowrap;font-size:var(--type-10);letter-spacing:.08em;
+  background:var(--chip-scrim);color:var(--text);padding:3px 8px;border-radius:var(--radius-4)}
 .face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
-.controls{display:flex;flex-direction:column;gap:22px}
-.hint-card{border:1px dashed #3A3226;border-radius:10px;padding:18px 20px;font-size:14px;
+.controls{display:flex;flex-direction:column;gap:var(--controls-gap)}
+.hint-card{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:18px 20px;font-size:var(--type-14);
   color:var(--muted-warm);line-height:1.5}
-.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:12px;padding:18px 20px}
-.card{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:18px 20px}
-.label{display:block;font-size:13px;color:var(--text-dim);margin-bottom:6px}
-.sect{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
-.chip{font-size:13px;font-weight:500;border:1px solid var(--input-edge);background:var(--surface);
-  color:var(--text-dim);border-radius:999px;padding:7px 15px;cursor:pointer}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:var(--card-pad)}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:var(--card-pad)}
+.label{display:block;font-size:var(--type-13);color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:var(--type-13);font-weight:500;border:1px solid var(--input-edge);background:var(--surface);
+  color:var(--text-dim);border-radius:var(--radius-pill);padding:7px 15px;cursor:pointer}
 .chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
 .era-card{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--edge);
-  border-radius:10px;padding:10px 12px;cursor:pointer}
+  border-radius:var(--radius-10);padding:10px 12px;cursor:pointer}
 .era-card.on{background:var(--raised);border-color:var(--safelight)}
-.swatch{width:38px;height:38px;border-radius:6px;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.3)}
-.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:16px 18px;cursor:pointer}
+.swatch{width:38px;height:38px;border-radius:var(--radius-6);flex-shrink:0;box-shadow:inset 0 0 0 1px var(--swatch-inset)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:16px 18px;cursor:pointer}
 .engine-card.on{background:var(--raised);border-color:var(--safelight)}
-.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:10px;
-  padding:15px 24px;font-size:16px;font-weight:600;letter-spacing:.01em;width:100%}
-.foot-note{font-family:'Space Mono',monospace;font-size:10px;color:var(--faint);text-align:center;letter-spacing:.05em}
-.preflight{font-size:12.5px;line-height:1.5;color:var(--muted-warm);border:1px dashed #3A3226;border-radius:10px;padding:12px 16px}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);
+  padding:15px 24px;font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
 .preflight.warn{color:var(--text-dim);border-color:var(--error)}
-.dev-detail{font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:.08em;text-align:center;max-width:420px;line-height:1.6}
-.take-failed{font-size:12.5px;color:var(--text-dim);line-height:1.5;margin:-6px 0 16px;max-width:980px}
+.dev-detail{font-family:var(--font-mono);font-size:var(--type-10);color:var(--muted);letter-spacing:.08em;text-align:center;max-width:420px;line-height:1.6}
+.take-failed{font-size:var(--type-12-5);color:var(--text-dim);line-height:1.5;margin:-6px 0 16px;max-width:980px}
 .take-failed b{color:var(--error);font-weight:600}
 
 /* ------- developing overlay ------- */
-.dev-scrim{position:fixed;inset:0;background:rgba(14,11,8,.94);display:flex;flex-direction:column;
+.dev-scrim{position:fixed;inset:0;background:var(--scrim-deep);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:26px;z-index:50}
-.dev-print{background:var(--paper);padding:12px 12px 36px;box-shadow:0 0 60px rgba(242,163,60,.12);transform:rotate(-1deg)}
-.dev-photo{width:300px;aspect-ratio:4/3;background:#241D15;transition:filter 1.5s;overflow:hidden;position:relative}
+.dev-print{background:var(--paper);padding:12px 12px 36px;box-shadow:0 0 60px var(--safelight-glow);transform:rotate(-1deg)}
+.dev-photo{width:300px;aspect-ratio:4/3;background:var(--raised);transition:filter var(--dur-develop);overflow:hidden;position:relative}
 .dev-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.dev-bar{width:280px;height:3px;background:var(--edge);border-radius:2px;overflow:hidden}
-.dev-bar>div{height:100%;background:var(--safelight);transition:width 1.5s}
-.dev-stage{font-family:'Space Mono',monospace;font-size:13px;color:var(--safelight);letter-spacing:.08em}
-.dev-stage .dot{animation:pulse 1.6s infinite}
-.dev-close{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.08em;cursor:pointer}
+.dev-bar{width:280px;height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight);transition:width var(--dur-develop)}
+.dev-stage{font-family:var(--font-mono);font-size:var(--type-13);color:var(--safelight);letter-spacing:.08em}
+.dev-stage .dot{animation:pulse var(--pulse-period) infinite}
+.dev-close{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.08em;cursor:pointer}
 
 /* ------- takes drawer ------- */
-.drawer{position:fixed;left:0;right:0;bottom:0;background:#1B1611;border-top:2px solid var(--kraft);
-  box-shadow:0 -20px 50px rgba(0,0,0,.6);padding:26px 44px 30px;z-index:60}
+.drawer{position:fixed;left:0;right:0;bottom:0;background:var(--drawer);border-top:2px solid var(--kraft);
+  box-shadow:var(--shadow-drawer);padding:26px var(--gutter) 30px;z-index:60}
 .takes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:980px}
-.take{cursor:pointer;border:1px solid var(--edge);border-radius:10px;overflow:hidden;background:#171310}
-.take.on{border-color:var(--safelight);box-shadow:0 0 0 3px rgba(242,163,60,.2)}
-.take-frame{position:relative;aspect-ratio:16/9;background:#241D15;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.take{cursor:pointer;border:1px solid var(--edge);border-radius:var(--radius-10);overflow:hidden;background:var(--bg)}
+.take.on{border-color:var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring-soft)}
+.take-frame{position:relative;aspect-ratio:16/9;background:var(--raised);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .take-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.take-label{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.12em;color:var(--safelight);
-  position:absolute;top:8px;left:10px;z-index:2;background:rgba(18,16,14,.5);padding:2px 6px;border-radius:3px}
-.take-pick{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.08em;padding:10px 12px;color:var(--faint)}
+.take-label{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;color:var(--safelight);
+  position:absolute;top:8px;left:10px;z-index:2;background:var(--label-scrim);padding:2px 6px;border-radius:var(--radius-3)}
+.take-pick{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;padding:10px 12px;color:var(--faint)}
 .take.on .take-pick{color:var(--safelight)}
-.keep-btn{border:none;border-radius:8px;padding:12px 22px;font-size:14px;font-weight:600}
+.keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
 .keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
 .keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
-.secondary{background:none;border:1px solid var(--input-edge);border-radius:8px;color:var(--text-dim);
-  font-size:14px;font-weight:500;padding:11px 20px}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:var(--radius-8);color:var(--text-dim);
+  font-size:var(--type-14);font-weight:500;padding:11px 20px}
 
 /* ------- quiet modal ------- */
-.modal-scrim{position:fixed;inset:0;background:rgba(14,11,8,.8);display:flex;align-items:center;
+.modal-scrim{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:center;
   justify-content:center;z-index:70}
-.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:12px;padding:24px 26px;
-  max-width:380px;width:calc(100% - 48px);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
+.modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
 .modal.wide{max-width:640px;max-height:calc(100vh - 48px);overflow-y:auto}
 .recipe{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin-bottom:20px;align-items:baseline}
-.recipe dt{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.1em;color:var(--muted);white-space:nowrap}
-.recipe dd{margin:0;font-size:13px;color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere}
-.recipe dd.mono{font-family:'Space Mono',monospace;font-size:11.5px;white-space:pre-wrap}
+.recipe dt{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);white-space:nowrap}
+.recipe dd{margin:0;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere}
+.recipe dd.mono{font-family:var(--font-mono);font-size:var(--type-11);white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -305,8 +298,8 @@ function printCard(p, i) {
 async function openPrint(p) {
   if (p.tender) {
     const ok = await quietModal(`
-      <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">This one is marked tender.</div>
-      <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">Open it deliberately?</div>
+      <div class="modal-title">This one is marked tender.</div>
+      <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">Open it deliberately?</div>
       <div style="display:flex;gap:12px">
         <button class="keep-btn ready" data-val="open">Open</button>
         <button class="secondary" data-val="">Not now</button>
@@ -365,8 +358,8 @@ function renderDirect() {
   $("#app").innerHTML = `
     <header class="direct-header">
       <span class="crumb" id="back">← THE SHOEBOX</span>
-      <div class="serif" style="font-size:26px">Direct this memory</div>
-      <div class="hand" style="font-size:22px;color:var(--kraft)">${esc(p.caption)}</div>
+      <div class="serif" style="font-size:var(--type-26)">Direct this memory</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">${esc(p.caption)}</div>
     </header>
     <div class="direct-grid">
       <div>
@@ -378,9 +371,9 @@ function renderDirect() {
           </div>
           <div class="paper-foot"><span>${esc(stamp)}</span><span>the original is never modified</span></div>
         </div>
-        <div class="mono" style="margin-top:14px;font-size:11px;color:var(--muted);letter-spacing:.05em">
+        <div class="mono" style="margin-top:14px;font-size:var(--type-11);color:var(--muted);letter-spacing:.05em">
           tap a face to direct that person · the style preview updates with the era</div>
-        <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:10px;color:var(--faint);letter-spacing:.08em">
+        <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<span id="kept-recipe" style="cursor:pointer">HOW THIS WAS MADE</span>
             <span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
           <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
@@ -392,7 +385,7 @@ function renderDirect() {
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
             <label class="label">What happens in the scene?</label>
-            <span class="mono" id="suggest" style="font-size:10px;color:var(--kraft);letter-spacing:.08em;cursor:pointer;white-space:nowrap">SUGGEST ONE</span>
+            <span class="mono" id="suggest" style="font-size:var(--type-10);color:var(--kraft);letter-spacing:.08em;cursor:pointer;white-space:nowrap">SUGGEST ONE</span>
           </div>
           <textarea id="scene" placeholder="e.g. snow starts falling outside the window">${esc(state.scene)}</textarea>
         </div>
@@ -401,7 +394,7 @@ function renderDirect() {
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             ${Object.keys(OCCASIONS).map(o => `<span class="chip ${o === state.occasion ? "on" : ""}" data-occ="${esc(o)}">${esc(o)}</span>`).join("")}
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5">${esc(state.occasion ? OCCASIONS[state.occasion] : "")}</div>
+          <div style="font-size:var(--type-12);color:var(--muted);margin-top:8px;line-height:1.5">${esc(state.occasion ? OCCASIONS[state.occasion] : "")}</div>
         </div>
         <div>
           <div class="sect">ERA</div>
@@ -409,8 +402,8 @@ function renderDirect() {
             ${ERAS.map(er => `
               <div class="era-card ${er.id === state.era ? "on" : ""}" data-era="${esc(er.id)}">
                 <div class="swatch" style="background:${er.sw}"></div>
-                <div><div style="font-size:13px;font-weight:600">${esc(er.id)}</div>
-                <div class="mono" style="font-size:10px;color:var(--muted)">${esc(er.note)}</div></div>
+                <div><div style="font-size:var(--type-13);font-weight:600">${esc(er.id)}</div>
+                <div class="mono" style="font-size:var(--type-10);color:var(--muted)">${esc(er.note)}</div></div>
               </div>`).join("")}
           </div>
         </div>
@@ -419,9 +412,9 @@ function renderDirect() {
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             ${ENGINES.map(g => `
               <div class="engine-card ${g.id === state.engine ? "on" : ""}" data-engine="${esc(g.id)}">
-                <div class="serif" style="font-size:16px;margin-bottom:4px">${esc(g.title)}</div>
-                <div style="font-size:12.5px;color:var(--text-dim);line-height:1.5;margin-bottom:8px">${esc(g.sub)}</div>
-                <div class="mono" style="font-size:10px;color:var(--muted);letter-spacing:.04em">${esc(g.meta)}</div>
+                <div class="serif" style="font-size:var(--type-16);margin-bottom:4px">${esc(g.title)}</div>
+                <div style="font-size:var(--type-12-5);color:var(--text-dim);line-height:1.5;margin-bottom:8px">${esc(g.sub)}</div>
+                <div class="mono" style="font-size:var(--type-10);color:var(--muted);letter-spacing:.04em">${esc(g.meta)}</div>
               </div>`).join("")}
           </div>
         </div>
@@ -489,8 +482,8 @@ async function suggestScene() {
 async function discardKept() {
   const p = state.photo;
   const ok = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Discard the live imagining?</div>
-    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">The print goes back to a still. The original photo stays.</div>
+    <div class="modal-title">Discard the live imagining?</div>
+    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">The print goes back to a still. The original photo stays.</div>
     <div style="display:flex;gap:12px">
       <button class="keep-btn ready" data-val="discard">Discard</button>
       <button class="secondary" data-val="">Keep it</button>
@@ -506,8 +499,8 @@ async function discardKept() {
 async function removePhoto() {
   const p = state.photo;
   const ok = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Remove this print?</div>
-    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+    <div class="modal-title">Remove this print?</div>
+    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
       Every imagining of it is discarded now. You'll be asked separately about the original photo.</div>
     <div style="display:flex;gap:12px">
       <button class="keep-btn ready" data-val="remove">Remove</button>
@@ -524,8 +517,8 @@ async function removePhoto() {
   // Step two: the original is only deleted after a confirmation that says how many photos are lost.
   const n = res.originals_pending, word = n === 1 ? "1 photo" : `${n} photos`;
   const purge = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Delete the original too?</div>
-    <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+    <div class="modal-title">Delete the original too?</div>
+    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
       ${n === 1 ? "The original photo is still kept safe on this computer." : `${word} removed from the shoebox are still kept safe on this computer, including this one.`}
       Deleting ${n === 1 ? "it" : "them"} means <b>${word} will be lost for good</b>. There is no copy to bring back.</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
@@ -559,8 +552,8 @@ function personCard(idx) {
   return `
     <div class="person-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <span class="serif" style="font-size:17px;color:#E9C98F">${esc(f.name)}</span>
-        <span class="mono" style="font-size:10px;color:var(--muted);cursor:pointer" data-close-person="${idx}">CLEAR</span>
+        <span class="serif" style="font-size:var(--type-17);color:var(--person-name)">${esc(f.name)}</span>
+        <span class="mono" style="font-size:var(--type-10);color:var(--muted);cursor:pointer" data-close-person="${idx}">CLEAR</span>
       </div>
       <label class="label">What does ${esc(first)} do next?</label>
       <textarea data-dir-field="action" data-person="${idx}"
@@ -577,8 +570,8 @@ async function imagine(skipPreflight) {
     await runPreflight();
     if (state.preflight && !state.preflight.ok) {
       const go = await quietModal(`
-        <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">This may not work.</div>
-        <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.preflight.message)}</div>
+        <div class="modal-title">This may not work.</div>
+        <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.preflight.message)}</div>
         <div style="display:flex;gap:12px">
           <button class="keep-btn ready" data-val="">Change settings</button>
           <button class="secondary" data-val="go">Try anyway</button>
@@ -632,8 +625,8 @@ function recipeRows(t) {
 async function showRecipe(t, what) {
   if (!t) return;
   const choice = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:6px">How ${esc(what)} was made</div>
-    <div style="font-size:13px;color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
+    <div style="font-family:var(--font-display);font-size:var(--type-18);margin-bottom:6px">How ${esc(what)} was made</div>
+    <div style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
       The same prompt, seed and settings make it again${t.recipe?.settings?.backend === "fal" ? " (cloud models may still vary a little)" : ""}.</div>
     <dl class="recipe">${recipeRows(t)}</dl>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
@@ -644,8 +637,8 @@ async function showRecipe(t, what) {
   if (choice === "exact") return regenerate(t, {});
   if (choice !== "tweak") return;
   const edited = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Tweak the prompt</div>
-    <div style="font-size:13px;color:var(--muted-warm);line-height:1.5;margin-bottom:12px">
+    <div class="modal-title">Tweak the prompt</div>
+    <div style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:12px">
       This text goes to the model as written. The seed and settings stay the same, so only your change is different.</div>
     <textarea id="modal-input" style="min-height:160px;margin-bottom:16px">${esc(t.recipe?.prompt || "")}</textarea>
     <div style="display:flex;gap:12px">
@@ -697,8 +690,8 @@ async function pollBatch() {
       refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
       const many = state.failed.length > 1;
       const again = await quietModal(`
-        <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">${many ? "None of the takes developed." : "The take didn't develop."}</div>
-        <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.failed[0]?.error || "Something went wrong making this take. Try Imagine again.")}</div>
+        <div class="modal-title">${many ? "None of the takes developed." : "The take didn't develop."}</div>
+        <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.failed[0]?.error || "Something went wrong making this take. Try Imagine again.")}</div>
         <div style="display:flex;gap:12px">
           <button class="keep-btn ready" data-val="again">Imagine again</button>
           <button class="secondary" data-val="">Close</button>
@@ -747,10 +740,10 @@ function renderDrawer() {
     <div class="drawer">
       <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
         <div style="display:flex;align-items:baseline;gap:14px">
-          <span class="serif" style="font-size:20px">The takes</span>
-          <span class="hand" style="font-size:20px;color:var(--kraft)">${countWord} of the moment</span>
+          <span class="serif" style="font-size:var(--type-20)">The takes</span>
+          <span class="hand" style="font-size:var(--type-20);color:var(--kraft)">${countWord} of the moment</span>
         </div>
-        <span class="mono" style="font-size:11px;color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
+        <span class="mono" style="font-size:var(--type-11);color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
       </div>
       ${state.failed.length ? `<div class="take-failed"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
@@ -761,7 +754,7 @@ function renderDrawer() {
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata"></video>
             </div>
             <div class="take-pick" style="display:flex;justify-content:space-between;gap:8px">
-              <span>${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
               <span style="display:flex;gap:12px">
                 <span data-recipe="${i}" style="color:var(--faint);cursor:pointer">DETAILS</span>
                 <span data-discard="${i}" style="color:var(--faint);cursor:pointer">DISCARD</span>
@@ -790,8 +783,8 @@ function renderDrawer() {
     e.stopPropagation();
     const i = +el.dataset.discard, t = state.takes[i];
     const ok = await quietModal(`
-      <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Discard take 0${i + 1}?</div>
-      <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">It leaves the shoebox for good. The photo stays.</div>
+      <div class="modal-title">Discard take 0${i + 1}?</div>
+      <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">It leaves the shoebox for good. The photo stays.</div>
       <div style="display:flex;gap:12px">
         <button class="keep-btn ready" data-val="discard">Discard</button>
         <button class="secondary" data-val="">Keep it around</button>
@@ -830,7 +823,7 @@ $("#file-input").addEventListener("change", async e => {
   const file = e.target.files[0]; e.target.value = "";
   if (!file) return;
   const caption = await quietModal(`
-    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">A caption for this one?</div>
+    <div class="modal-title">A caption for this one?</div>
     <input type="text" id="modal-input" placeholder="e.g. the year of the train set" style="margin-bottom:18px">
     <div style="display:flex;gap:12px">
       <button class="keep-btn ready" data-val="__input__">Add to the shoebox</button>
