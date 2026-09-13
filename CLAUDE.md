@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout
 
-The actual project lives in the `memoria/` subdirectory — all paths below are relative to it. The repo root also holds `memoria.zip` and `SPEC (1).md`, which are stale copies (the spec is identical to `memoria/SPEC.md`); ignore them.
+The app lives in `memoria/` (all paths below are relative to it) and stays nested because the repo root also carries the design handoff, which is a reference for the app rather than part of it.
 
 ## What this is
 
