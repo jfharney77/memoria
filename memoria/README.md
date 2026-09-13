@@ -36,6 +36,11 @@ backend/app.py               FastAPI server + job queue + SQLite
 backend/generation/video.py  LTX-Video local + fal.ai cloud backends
 backend/generation/voice.py  Phase 2: Chatterbox voice cloning (stub)
 backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
+backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
+backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
-data/                        photos, clips, database (created at runtime)
+frontend/tokens.css          design tokens from the Reverie handoff (the only source)
+tests/                       pytest suite: pip install -r requirements-dev.txt && python -m pytest
+scripts/visual_compare.py    screenshots vs the Reverie prototype -> design_checks/<date>/
+data/                        originals, clips, database (created at runtime)
 ```

@@ -600,7 +600,7 @@ function startBatch(res, eta) {
   state.batch = res.batch_id; state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
   state.developing = true; state.stage = 0; state.drawerOpen = false;
   state.progress = {n: res.clip_ids.length, done: 0, current: null, eta};
-  renderDeveloping();
+  renderDrawer(); renderDeveloping();
   clearInterval(pollTimer);
   pollTimer = setInterval(pollBatch, 2000);
 }
@@ -646,7 +646,7 @@ async function showRecipe(t, what) {
       <button class="secondary" data-val="">Cancel</button>
     </div>`, true);
   if (edited === null || !edited.trim()) return;
-  regenerate(t, {prompt: edited});
+  return regenerate(t, {prompt: edited});
 }
 async function regenerate(t, body) {
   let res;
