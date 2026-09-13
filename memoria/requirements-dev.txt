@@ -1,0 +1,4 @@
+# tests and the visual comparison script (not needed to run the app)
+pytest
+httpx
+playwright   # uses the system Chrome: scripts/visual_compare.py launches channel="chrome"

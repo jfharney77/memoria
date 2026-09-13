@@ -8,7 +8,11 @@ Backends:
 
 The heavy pipeline is loaded lazily and cached so the first job pays the
 load cost and later jobs reuse it.
+
+Progress is reported through an optional on_stage(stage, progress) callback,
+where stage is one of STAGES and progress is 0..1 within that stage (or None).
 """
+import gc
 import os
 from functools import lru_cache
 
@@ -19,69 +23,167 @@ DEFAULT_MOTION_PROMPT = (
     "Photorealistic, home-video feel."
 )
 
+STAGES = ("loading_model", "generating", "encoding")
+
+FPS = 24
+# Landscape (width, height); portrait swaps them. Keep total pixels modest for 8 GB.
+SIZES = {"standard": (704, 480), "small": (512, 352)}
+# LTX-Video wants 8k+1 frames: 121 ≈ 5 s, 73 ≈ 3 s at 24 fps.
+FRAMES_FOR_SECONDS = {5: 121, 3: 73}
+
+
+class OutOfVRAM(RuntimeError):
+    """The GPU ran out of memory. Memory has already been freed when this is raised."""
+
 
 def build_prompt(user_prompt: str) -> str:
     user_prompt = (user_prompt or "").strip()
     return f"{user_prompt}. {DEFAULT_MOTION_PROMPT}" if user_prompt else DEFAULT_MOTION_PROMPT
 
 
-def generate(image_path: str, prompt: str, out_path: str, backend: str = "local") -> str:
+def resolve_settings(image_size: tuple[int, int] | None, backend: str,
+                     size: str = "standard", seconds: int = 5) -> dict:
+    """The concrete generation settings for one take.
+
+    image_size is the photo's (width, height), used only for orientation.
+    NUM_FRAMES / NUM_STEPS env vars still override the defaults.
+    """
+    w, h = SIZES.get(size, SIZES["standard"])
+    if image_size and image_size[1] >= image_size[0]:
+        w, h = h, w
+    num_frames = FRAMES_FOR_SECONDS.get(seconds, FRAMES_FOR_SECONDS[5])
+    if os.getenv("NUM_FRAMES") and seconds == 5:
+        num_frames = int(os.getenv("NUM_FRAMES"))
+    if backend == "fal":
+        # Cloud clips are always 5 s at the model's own resolution.
+        return {"backend": "fal", "model": os.getenv("FAL_MODEL", "fal-ai/wan-i2v"), "seconds": 5}
+    return {
+        "backend": "local",
+        "model": os.getenv("LTX_MODEL", "Lightricks/LTX-Video"),
+        "size": size,
+        "seconds": seconds,
+        "width": w,
+        "height": h,
+        "num_frames": num_frames,
+        "num_inference_steps": int(os.getenv("NUM_STEPS", "30")),
+        "fps": FPS,
+    }
+
+
+def generate(image_path: str, prompt: str, out_path: str, backend: str = "local", *,
+             settings: dict | None = None, on_stage=None, report: dict | None = None) -> str:
+    on_stage = on_stage or (lambda stage, progress=None: None)
+    report = report if report is not None else {}
     prompt = build_prompt(prompt)
     if backend == "fal":
-        return _generate_fal(image_path, prompt, out_path)
-    return _generate_local(image_path, prompt, out_path)
+        return _generate_fal(image_path, prompt, out_path, settings or {}, on_stage)
+    return _generate_local(image_path, prompt, out_path, settings, on_stage, report)
+
+
+def _is_oom(exc: BaseException) -> bool:
+    try:
+        import torch
+        if isinstance(exc, torch.cuda.OutOfMemoryError):
+            return True
+    except ImportError:
+        pass
+    return "out of memory" in str(exc).lower()
+
+
+def _free_vram():
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+    except Exception:
+        pass
 
 
 # ----------------------------------------------------------------- local
 
+def pipeline_loaded() -> bool:
+    return _load_local_pipeline.cache_info().currsize > 0
+
+
 @lru_cache(maxsize=1)
-def _load_local_pipeline():
+def _load_local_pipeline(model: str):
     import torch
     from diffusers import LTXImageToVideoPipeline
 
-    pipe = LTXImageToVideoPipeline.from_pretrained(
-        os.getenv("LTX_MODEL", "Lightricks/LTX-Video"),
-        torch_dtype=torch.bfloat16,
-    )
+    pipe = LTXImageToVideoPipeline.from_pretrained(model, torch_dtype=torch.bfloat16)
     # 8 GB survival kit: offload idle components to CPU, tile the VAE.
     pipe.enable_model_cpu_offload()
     pipe.vae.enable_tiling()
     return pipe
 
 
-def _generate_local(image_path: str, prompt: str, out_path: str) -> str:
+def _generate_local(image_path: str, prompt: str, out_path: str, settings: dict | None,
+                    on_stage, report: dict) -> str:
     import torch
     from diffusers.utils import export_to_video, load_image
 
-    pipe = _load_local_pipeline()
+    if not torch.cuda.is_available():
+        raise RuntimeError("no CUDA device available")
+
     image = load_image(image_path)
+    s = settings or resolve_settings((image.width, image.height), "local")
 
-    # Portrait vs landscape framing; keep total pixels modest for 8 GB.
-    if image.height >= image.width:
-        width, height = 480, 704
-    else:
-        width, height = 704, 480
+    if not pipeline_loaded():
+        on_stage("loading_model", None)
+    try:
+        pipe = _load_local_pipeline(s["model"])
+    except Exception as exc:
+        if _is_oom(exc):
+            _load_local_pipeline.cache_clear()
+            _free_vram()
+            raise OutOfVRAM("out of memory while loading the model") from exc
+        raise
 
-    result = pipe(
-        image=image,
-        prompt=prompt,
-        negative_prompt=(
-            "worst quality, distorted faces, extra limbs, warping, "
-            "jump cuts, text, watermark"
-        ),
-        width=width,
-        height=height,
-        num_frames=int(os.getenv("NUM_FRAMES", "121")),  # ~5 s at 24 fps
-        num_inference_steps=int(os.getenv("NUM_STEPS", "30")),
-        generator=torch.Generator().manual_seed(int.from_bytes(os.urandom(2), "big")),
-    )
-    export_to_video(result.frames[0], out_path, fps=24)
+    steps = s["num_inference_steps"]
+    on_stage("generating", 0.0)
+
+    def _step(_pipe, i, _t, kwargs):
+        on_stage("generating", (i + 1) / steps)
+        return kwargs
+
+    torch.cuda.reset_peak_memory_stats()
+    result = None
+    try:
+        result = pipe(
+            image=image,
+            prompt=prompt,
+            negative_prompt=(
+                "worst quality, distorted faces, extra limbs, warping, "
+                "jump cuts, text, watermark"
+            ),
+            width=s["width"],
+            height=s["height"],
+            num_frames=s["num_frames"],
+            num_inference_steps=steps,
+            generator=torch.Generator().manual_seed(int.from_bytes(os.urandom(2), "big")),
+            callback_on_step_end=_step,
+        )
+        frames = result.frames[0]
+    except Exception as exc:
+        if _is_oom(exc):
+            del result
+            _free_vram()
+            raise OutOfVRAM("out of memory while generating") from exc
+        raise
+    finally:
+        report["peak_vram_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
+    on_stage("encoding", None)
+    export_to_video(frames, out_path, fps=s["fps"])
+    del result, frames
+    _free_vram()
     return out_path
 
 
 # ------------------------------------------------------------------ fal
 
-def _generate_fal(image_path: str, prompt: str, out_path: str) -> str:
+def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, on_stage) -> str:
     """Hosted generation via fal.ai. Set FAL_KEY, optionally FAL_MODEL.
 
     Good FAL_MODEL choices (check fal.ai for current ids/pricing):
@@ -95,12 +197,14 @@ def _generate_fal(image_path: str, prompt: str, out_path: str) -> str:
     if not os.getenv("FAL_KEY"):
         raise RuntimeError("Set FAL_KEY to use the cloud backend.")
 
+    on_stage("generating", None)
     image_url = fal_client.upload_file(image_path)
     handle = fal_client.submit(
-        os.getenv("FAL_MODEL", "fal-ai/wan-i2v"),
+        settings.get("model") or os.getenv("FAL_MODEL", "fal-ai/wan-i2v"),
         arguments={"image_url": image_url, "prompt": prompt, "duration": 5},
     )
     result = handle.get()
+    on_stage("encoding", None)
     video_url = result["video"]["url"]
     urllib.request.urlretrieve(video_url, out_path)
     return out_path

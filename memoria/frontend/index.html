@@ -111,6 +111,11 @@ button{font-family:'Instrument Sans',sans-serif;cursor:pointer}
 .primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:10px;
   padding:15px 24px;font-size:16px;font-weight:600;letter-spacing:.01em;width:100%}
 .foot-note{font-family:'Space Mono',monospace;font-size:10px;color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:12.5px;line-height:1.5;color:var(--muted-warm);border:1px dashed #3A3226;border-radius:10px;padding:12px 16px}
+.preflight.warn{color:var(--text-dim);border-color:var(--error)}
+.dev-detail{font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);letter-spacing:.08em;text-align:center;max-width:420px;line-height:1.6}
+.take-failed{font-size:12.5px;color:var(--text-dim);line-height:1.5;margin:-6px 0 16px;max-width:980px}
+.take-failed b{color:var(--error);font-weight:600}
 
 /* ------- developing overlay ------- */
 .dev-scrim{position:fixed;inset:0;background:rgba(14,11,8,.94);display:flex;flex-direction:column;
@@ -179,6 +184,13 @@ const ENGINES = [
   {id:"restore", title:"Restore", sub:"Lifelike detail from a frontier model. Best saved for the keepers.", meta:"CLOUD · ~1 MIN · A FEW CENTS PER TAKE"},
 ];
 const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds of the day…","Developing the takes…"];
+// Real job states from the backend, in order; a take is one job.
+const ACTIVE = ["loading_model", "generating", "encoding"];
+const PENDING = ["queued", ...ACTIVE];
+const STATE_LABEL = {queued: "WAITING ITS TURN", loading_model: "LOADING THE MODEL — SLOW THE FIRST TIME",
+  generating: "GENERATING", encoding: "ENCODING", done: "DONE", failed: "DIDN'T DEVELOP"};
+const LENGTHS = [{id:5, label:"5 seconds"}, {id:3, label:"3 seconds"}];
+const SIZES = [{id:"standard", label:"Standard size"}, {id:"small", label:"Small size"}];
 const ROTS = [-2.2, 1.8, -1.4, 0, 2, -1.8];
 const MTS  = [0, 18, 0, 14, 0, 20];
 const TAPES = [{left:"50%", rot:2}, null, {left:"38%", rot:-3}, null, null, {left:"52%", rot:2.5}];
@@ -189,9 +201,10 @@ const state = {
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
+  takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
   toast: "",
 };
-let pollTimer = null, stageTimer = null, toastTimer = null;
+let pollTimer = null, toastTimer = null, preflightSeq = 0;
 
 /* ---------------- api ---------------- */
 async function api(path, opts) {
@@ -298,17 +311,17 @@ async function openPrint(p) {
   state.photo = p;
   state.tapped = []; state.directions = {}; state.scene = "";
   state.occasion = p.occasion || null;
-  state.drawerOpen = false; state.take = null; state.takes = [];
+  state.drawerOpen = false; state.take = null; state.takes = []; state.failed = [];
   state.screen = "direct";
-  state.faces = [];
-  renderDirect();
+  state.faces = []; state.preflight = null;
+  renderDirect(); runPreflight();
   api(`/api/photos/${p.id}/faces`).then(f => { state.faces = f; if (state.screen === "direct") renderDirect(); }).catch(() => {});
   // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
   // the drawer; one still developing resumes polling so the drawer appears when done.
   const latest = p.clip;
   if (latest?.batch_id && !p.kept_clip && (latest.status === "done" || p.developing)) {
-    state.batch = latest.batch_id;
-    clearInterval(pollTimer); clearInterval(stageTimer);
+    state.batch = latest.batch_id; state.polledDone = null;
+    clearInterval(pollTimer);
     pollBatch();
     if (p.developing) pollTimer = setInterval(pollBatch, 3000);
   }
@@ -316,6 +329,31 @@ async function openPrint(p) {
 
 /* ================= Direct this Memory ================= */
 function faceCap() { return state.engine === "sketch" ? 2 : 99; }
+function fmtEta(secs) {
+  if (secs == null) return "";
+  if (secs < 60) return "UNDER A MINUTE LEFT";
+  const m = Math.round(secs / 60);
+  return m === 1 ? "ABOUT 1 MIN LEFT" : `ABOUT ${m} MIN LEFT`;
+}
+function batchBody() {
+  return {engine: state.engine, takes: state.takesN, size: state.size, seconds: state.seconds, photo_id: state.photo?.id};
+}
+async function runPreflight() {
+  const seq = ++preflightSeq;
+  try {
+    const r = await api("/api/preflight", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(batchBody())});
+    if (seq !== preflightSeq || state.screen !== "direct") return;
+    state.preflight = r;
+  } catch { if (seq === preflightSeq) state.preflight = null; }
+  const el = $("#preflight");
+  if (el) el.outerHTML = preflightHtml();
+}
+function preflightHtml() {
+  const f = state.preflight;
+  if (!f) return `<div id="preflight" class="preflight">Checking what this computer can manage…</div>`;
+  return `<div id="preflight" class="preflight ${f.ok ? "" : "warn"}">${esc(f.message)}</div>`;
+}
 function renderDirect() {
   const p = state.photo, e = era();
   const stamp = state.era.toUpperCase() + (state.era === "90s camcorder" ? " · " + p.date : "");
@@ -381,6 +419,15 @@ function renderDirect() {
               </div>`).join("")}
           </div>
         </div>
+        <div>
+          <div class="sect">HOW MUCH TO MAKE</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            ${[1, 2, 3].map(n => `<span class="chip ${n === state.takesN ? "on" : ""}" data-takes="${n}">${n === 1 ? "1 take" : n + " takes"}</span>`).join("")}
+            ${state.engine === "sketch" ? LENGTHS.map(l => `<span class="chip ${l.id === state.seconds ? "on" : ""}" data-seconds="${l.id}">${esc(l.label)}</span>`).join("")
+              + SIZES.map(z => `<span class="chip ${z.id === state.size ? "on" : ""}" data-size="${z.id}">${esc(z.label)}</span>`).join("") : ""}
+          </div>
+        </div>
+        ${preflightHtml()}
         <button class="primary" id="imagine">Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
         <div class="foot-note">every result is an imagining of the moment — never recovered footage</div>
       </div>
@@ -406,10 +453,14 @@ function renderDirect() {
     el.addEventListener("click", () => { state.era = el.dataset.era; renderDirect(); }));
   document.querySelectorAll("[data-engine]").forEach(el =>
     el.addEventListener("click", () => {
+      if (state.engine !== el.dataset.engine) state.takesN = el.dataset.engine === "restore" ? 3 : 1;
       state.engine = el.dataset.engine;
       if (state.tapped.length > faceCap()) state.tapped = state.tapped.slice(0, faceCap());
-      renderDirect();
+      state.preflight = null; renderDirect(); runPreflight();
     }));
+  const pick = (attr, key, cast) => document.querySelectorAll(`[data-${attr}]`).forEach(el =>
+    el.addEventListener("click", () => { state[key] = cast(el.dataset[attr]); state.preflight = null; renderDirect(); runPreflight(); }));
+  pick("takes", "takesN", Number); pick("seconds", "seconds", Number); pick("size", "size", String);
   $("#imagine").addEventListener("click", imagine);
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#discard-kept")?.addEventListener("click", discardKept);
@@ -458,7 +509,7 @@ async function removePhoto() {
   if (ok !== "remove") return;
   try { await api(`/api/photos/${p.id}`, {method: "DELETE"}); }
   catch (err) { return showToast("Could not remove: " + err.message); }
-  clearInterval(pollTimer); clearInterval(stageTimer);
+  clearInterval(pollTimer);
   state.batch = null; state.drawerOpen = false; state.screen = "album";
   await refreshPhotos().catch(() => {});
   renderAlbum();
@@ -496,8 +547,21 @@ function personCard(idx) {
 }
 
 /* ================= imagine → developing → takes ================= */
-async function imagine() {
+async function imagine(skipPreflight) {
   const p = state.photo;
+  if (!skipPreflight) {
+    await runPreflight();
+    if (state.preflight && !state.preflight.ok) {
+      const go = await quietModal(`
+        <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">This may not work.</div>
+        <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.preflight.message)}</div>
+        <div style="display:flex;gap:12px">
+          <button class="keep-btn ready" data-val="">Change settings</button>
+          <button class="secondary" data-val="go">Try anyway</button>
+        </div>`);
+      if (go !== "go") return;
+    }
+  }
   const directions = state.tapped.map(i => ({
     name: state.faces[i].name,
     action: (state.directions[i] || {}).action || "",
@@ -509,36 +573,57 @@ async function imagine() {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         scene: state.scene, directions, occasion: state.occasion, era: state.era,
-        engine: state.engine, takes: state.engine === "restore" ? 3 : 1,
+        ...batchBody(),
       }),
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
-  state.batch = res.batch_id; state.takes = []; state.take = null;
+  state.batch = res.batch_id; state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
   state.developing = true; state.stage = 0; state.drawerOpen = false;
+  state.progress = {n: res.clip_ids.length, done: 0, current: null, eta: state.preflight?.eta_seconds ?? null};
   renderDeveloping();
-  clearInterval(stageTimer);
-  const stageMs = (state.engine === "sketch" ? 240000 : 60000) / 3;
-  stageTimer = setInterval(() => {
-    if (state.stage < 2) { state.stage++; renderDeveloping(); }
-  }, stageMs);
   clearInterval(pollTimer);
-  pollTimer = setInterval(pollBatch, 3000);
+  pollTimer = setInterval(pollBatch, 2000);
+}
+function summarize(b) {
+  const t = b.takes, done = t.filter(x => x.status === "done").length;
+  const idx = t.findIndex(x => ACTIVE.includes(x.status));
+  const queuedIdx = t.findIndex(x => x.status === "queued");
+  const current = idx >= 0 ? idx : queuedIdx;
+  return {n: t.length, done, current, take: current >= 0 ? t[current] : null, eta: b.eta_seconds};
+}
+function stageFor(sum) {
+  const st = sum.take?.status;
+  if (sum.done && sum.take) return 3;
+  return {generating: 1, encoding: 2}[st] ?? 0;
 }
 async function pollBatch() {
   if (!state.batch) return clearInterval(pollTimer);
+  const id = state.batch;
   let b;
-  try { b = await api(`/api/batches/${state.batch}`); } catch { return; }
+  try { b = await api(`/api/batches/${id}`); } catch { return; }
+  if (state.batch !== id || state.polledDone === id) return;  // stale or already handled
   const done = b.takes.filter(t => t.status === "done");
-  const pending = b.takes.filter(t => t.status === "queued" || t.status === "running");
-  if (done.length && pending.length && state.stage < 3) { state.stage = 3; renderDeveloping(); }
+  const pending = b.takes.filter(t => PENDING.includes(t.status));
+  state.progress = summarize(b);
+  state.stage = stageFor(state.progress);
+  if (state.developing) renderDeveloping();
   if (!pending.length) {
-    clearInterval(pollTimer); clearInterval(stageTimer);
+    clearInterval(pollTimer);
+    state.polledDone = id;
     state.takes = done;
-    const failed = b.takes.filter(t => t.status === "error");
+    state.failed = b.takes.filter(t => t.status === "failed");
     if (state.developing) { state.developing = false; renderDeveloping(); }
     if (!done.length) {
-      showToast("The imagining failed: " + (failed[0]?.error || "unknown error").slice(0, 120));
-      refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); });
+      refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
+      const many = state.failed.length > 1;
+      const again = await quietModal(`
+        <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">${many ? "None of the takes developed." : "The take didn't develop."}</div>
+        <div style="font-size:14px;color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.failed[0]?.error || "Something went wrong making this take. Try Imagine again.")}</div>
+        <div style="display:flex;gap:12px">
+          <button class="keep-btn ready" data-val="again">Imagine again</button>
+          <button class="secondary" data-val="">Close</button>
+        </div>`);
+      if (again === "again" && state.screen === "direct") imagine();
       return;
     }
     if (state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
@@ -550,13 +635,21 @@ function renderDeveloping() {
   if (!state.developing) return;
   const p = state.photo;
   const bright = .35 + (state.stage / 3) * .65;
+  const pr = state.progress || {n: 1, done: 0, current: null, eta: null};
+  const within = pr.take ? ({queued: 0, loading_model: .05, generating: .1 + .8 * (pr.take.progress || 0), encoding: .95}[pr.take.status] ?? 0) : 0;
+  const frac = Math.min(1, (pr.done + within) / Math.max(pr.n, 1));
+  const detail = [
+    pr.current != null && pr.current >= 0 ? `TAKE ${pr.current + 1} OF ${pr.n}` : "",
+    pr.take ? STATE_LABEL[pr.take.status] + (pr.take.status === "generating" && pr.take.progress ? ` ${Math.round(pr.take.progress * 100)}%` : "") : "STARTING",
+    fmtEta(pr.eta),
+  ].filter(Boolean).join(" · ");
   document.body.insertAdjacentHTML("beforeend", `
     <div class="dev-scrim" id="dev">
       <div class="dev-print"><div class="dev-photo" style="filter:sepia(.9) contrast(.6) brightness(${bright})">
         <img src="${esc(p.url)}" alt=""></div></div>
-      <div class="dev-bar"><div style="width:${(state.stage + 1) / 4 * 100}%"></div></div>
+      <div class="dev-bar"><div style="width:${Math.max(frac, .04) * 100}%"></div></div>
       <div class="dev-stage"><span class="dot">●</span>&nbsp; ${esc(STAGES[state.stage])}</div>
-      <div class="foot-note">${state.engine === "sketch" ? "ABOUT 4 MINUTES ON YOUR MACHINE" : "ABOUT A MINUTE IN THE CLOUD"}</div>
+      <div class="dev-detail">${esc(detail)}</div>
       <div class="dev-close" id="dev-close">CLOSE — IT KEEPS DEVELOPING</div>
     </div>`);
   $("#dev-close").addEventListener("click", async () => {
@@ -579,6 +672,7 @@ function renderDrawer() {
         </div>
         <span class="mono" style="font-size:11px;color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
       </div>
+      ${state.failed.length ? `<div class="take-failed"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
@@ -655,9 +749,12 @@ $("#file-input").addEventListener("change", async e => {
   const fd = new FormData();
   fd.append("file", file);
   try {
-    await fetch(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
+    await api(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
     await refreshPhotos(); renderAlbum();
-  } catch { showToast("Upload failed."); }
+  } catch (err) {
+    showToast(err.message && err.message !== "Failed to fetch" ? err.message
+      : "The photo couldn't be added. Check that Reverie is still running, then try again.");
+  }
 });
 
 /* ================= boot ================= */

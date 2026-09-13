@@ -1,0 +1,47 @@
+"""Test setup: a throwaway data dir and no background worker.
+
+backend.app reads MEMORIA_DATA and MEMORIA_NO_WORKER at import time, so they are
+set here before anything imports it. Tests call app.run_job() directly.
+"""
+import io
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+os.environ["MEMORIA_DATA"] = tempfile.mkdtemp(prefix="memoria-test-")
+os.environ["MEMORIA_NO_WORKER"] = "1"
+os.environ.pop("FAL_KEY", None)
+
+
+@pytest.fixture(scope="session")
+def app_module():
+    from backend import app
+    return app
+
+
+@pytest.fixture()
+def client(app_module):
+    from fastapi.testclient import TestClient
+    return TestClient(app_module.app)
+
+
+def make_jpeg(color=(180, 120, 90), size=(64, 48)) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", size, color).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+@pytest.fixture()
+def upload(client):
+    def _upload(color=(180, 120, 90), size=(64, 48), caption="test"):
+        r = client.post(f"/api/photos?caption={caption}",
+                        files={"file": ("p.jpg", make_jpeg(color, size), "image/jpeg")})
+        assert r.status_code == 200, r.text
+        return r.json()
+    return _upload

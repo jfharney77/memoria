@@ -25,13 +25,15 @@ pip install -r backend/requirements.txt
 uvicorn backend.app:app --reload --port 8000   # serves API + UI at http://localhost:8000
 ```
 
-There are no tests and no linter configured. First local generation downloads LTX-Video (~10 GB).
+Tests: `pip install -r requirements-dev.txt && python -m pytest` (from `memoria/`; no GPU, no network — generation is faked). No linter is configured. First local generation downloads LTX-Video (~10 GB).
 
 Cloud backend: `export FAL_KEY=...` (optionally `FAL_MODEL`, default `fal-ai/wan-i2v`). Tuning env vars: `VIDEO_BACKEND=local|fal`, `LTX_MODEL`, `NUM_FRAMES` (default 121 ≈ 5 s @ 24 fps), `NUM_STEPS` (default 30; use ~8 with a distilled checkpoint).
 
 ## Architecture
 
-Single-process FastAPI app (`backend/app.py`) with everything in one file: SQLite schema (`photos`, `clips` tables), REST API, and an in-process job queue. GPU work is serialized by design — a single daemon thread drains a `queue.Queue` of clip IDs, one job at a time; the frontend polls `GET /api/jobs/{id}`. No Redis/Celery; don't add them.
+Single-process FastAPI app (`backend/app.py`) with everything in one file: SQLite schema (`photos`, `clips` tables), REST API, and an in-process job queue. GPU work is serialized by design — a single daemon thread drains a `queue.Queue` of clip IDs, one job at a time; the frontend polls `GET /api/batches/{id}` (or `/api/jobs/{id}`). No Redis/Celery; don't add them.
+
+Each take is a job with explicit states: `queued → loading_model → generating → encoding → done | failed`. `run_job()` records `progress`, `started_at`/`finished_at` (ETAs come from the observed mean per-take time) and `peak_vram_gb`. Every failure is stored twice: `error` is a plain sentence with a remedy from `backend/generation/errors.py` (shown in the UI), `error_detail` is the raw exception. CUDA OOM frees memory and raises `video.OutOfVRAM`. `POST /api/preflight` (`backend/generation/preflight.py`) estimates VRAM per take before a batch; takes run one at a time, so more takes cost time, not memory. `MEMORIA_DATA` overrides the data dir and `MEMORIA_NO_WORKER=1` skips the worker thread (both used by tests).
 
 Generation backends are pluggable behind one function: `backend/generation/video.py` exposes `generate(image_path, prompt, out_path, backend)` and dispatches to local (LTX-Video via diffusers) or fal.ai cloud. New backends follow the same pattern: one private function per backend, selected by the `backend` string / `VIDEO_BACKEND` env var. Heavy pipelines load lazily via `@lru_cache` so the first job pays the model-load cost.
 
