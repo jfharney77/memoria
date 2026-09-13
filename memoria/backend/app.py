@@ -94,7 +94,14 @@ def init_db():
                          ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
             if col not in clip_cols:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {ddl}")
-        conn.execute("UPDATE clips SET status='failed' WHERE status='error'")
+        # older rows stored the raw exception as the error; keep it as detail, show a sentence
+        from backend.generation import errors
+        for r in conn.execute("SELECT id, error, backend FROM clips WHERE status='error'").fetchall():
+            raw = r["error"] or ""
+            msg = (errors.INTERRUPTED if raw.startswith("interrupted")
+                   else errors.friendly(RuntimeError(raw), {"backend": r["backend"] or "local"}))
+            conn.execute("UPDATE clips SET status='failed', error=?, error_detail=? WHERE id=?",
+                         (msg, raw, r["id"]))
 
 
 init_db()
@@ -747,3 +754,9 @@ app.mount("/media/clips", StaticFiles(directory=CLIPS_DIR), name="clips")
 @app.get("/")
 def index():
     return FileResponse(ROOT / "frontend" / "index.html")
+
+
+@app.get("/tokens.css")
+def design_tokens():
+    """Reverie design tokens: the one stylesheet index.html depends on."""
+    return FileResponse(ROOT / "frontend" / "tokens.css", media_type="text/css")

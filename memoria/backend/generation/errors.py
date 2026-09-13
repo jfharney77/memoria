@@ -65,7 +65,11 @@ def friendly(exc: BaseException, settings: dict | None = None) -> str:
         if "no cuda" in text or "cuda is not available" in text or "no nvidia" in text:
             return ("Sketch needs an NVIDIA graphics card and none is available right now. "
                     "Restart the computer if it has one, or choose Restore to make it in the cloud.")
-        if isinstance(e, ModuleNotFoundError):
+        if ("huggingface" in text or "hf_hub" in text) and ("error parsing" in text or "corrupt" in text):
+            return ("The video model's downloaded files look damaged. Remove the LTX-Video folder "
+                    "from the Hugging Face cache so it downloads fresh, then try again.")
+        if isinstance(e, (ModuleNotFoundError, ImportError)) or "no module named" in text \
+                or ("is required" in text and "install" in text):
             if backend == "fal":
                 return ("Restore isn't installed on this computer. Install fal-client "
                         "(pip install fal-client), or choose Sketch.")

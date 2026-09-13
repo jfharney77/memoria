@@ -43,6 +43,9 @@ CASES = [
     (FileNotFoundError("photo file missing: abc.jpg"), LOCAL, "photo file"),
     (OSError("huggingface hub: Repository Not Found"), LOCAL, "couldn't be downloaded"),
     (ValueError("shape mismatch in attention"), LOCAL, "Something went wrong"),
+    # real failures from this machine's database
+    (RuntimeError("`tiktoken` is required to read a `tiktoken` file. Install it with `pip install tiktoken`."), LOCAL, "isn't installed"),
+    (RuntimeError("Error parsing line b'\\x0e' in /home/john/.cache/huggingface/hub/models--Lightricks--LTX-Video/tokenizer"), LOCAL, "look damaged"),
 ]
 
 
@@ -178,3 +181,20 @@ def test_preflight_endpoint(client, upload):
     assert r.status_code == 200 and body["message"]
     assert body["settings"]["width"] == 352 and body["settings"]["height"] == 512  # portrait
     assert body["settings"]["num_frames"] == 73
+
+
+def test_legacy_error_rows_are_migrated_to_plain_messages(app_module):
+    with app_module.db() as conn:
+        pid = conn.execute("SELECT id FROM photos LIMIT 1").fetchone()
+        pid = pid[0] if pid else "nophoto"
+        conn.execute("INSERT INTO clips (id, photo_id, status, error, created_at) VALUES (?,?,?,?,?)",
+                     ("legacyerr1", pid, "error", "`tiktoken` is required to read a `tiktoken` file. Install it", 1.0))
+        conn.execute("INSERT INTO clips (id, photo_id, status, error, created_at) VALUES (?,?,?,?,?)",
+                     ("legacyerr2", pid, "error", "interrupted — the server stopped mid-develop", 1.0))
+    app_module.init_db()
+    with app_module.db() as conn:
+        rows = {r["id"]: r for r in conn.execute(
+            "SELECT * FROM clips WHERE id IN ('legacyerr1','legacyerr2')")}
+    assert rows["legacyerr1"]["status"] == "failed" and "isn't installed" in rows["legacyerr1"]["error"]
+    assert rows["legacyerr1"]["error_detail"].startswith("`tiktoken`")
+    assert rows["legacyerr2"]["error"] == errors.INTERRUPTED
