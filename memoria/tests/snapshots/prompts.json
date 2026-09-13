@@ -1,0 +1,182 @@
+{
+  "(nothing directed)": {
+    "compiled_prompt": "",
+    "prompt": "The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | (no occasion)": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | Christmas morning": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | Birthday": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | Ballgame": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | Beach vacation": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | Holiday dinner": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "(no era) | First day of school": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | (no occasion)": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | Christmas morning": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | Birthday": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | Ballgame": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | Beach vacation": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | Holiday dinner": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Kodachrome 60s–70s | First day of school": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. warm Kodachrome slide film look, deep grain",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. warm Kodachrome slide film look, deep grain. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | (no occasion)": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | Christmas morning": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | Birthday": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | Ballgame": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | Beach vacation": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | Holiday dinner": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Faded 80s print | First day of school": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. faded 1980s print, washed color, soft focus",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. faded 1980s print, washed color, soft focus. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | (no occasion)": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | Christmas morning": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | Birthday": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | Ballgame": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | Beach vacation": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | Holiday dinner": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "90s camcorder | First day of school": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. 1990s camcorder footage, tape softness",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. 1990s camcorder footage, tape softness. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | (no occasion)": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | Christmas morning": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. gentle unwrapping motion, twinkling tree lights. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | Birthday": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. candles flicker and are blown out. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | Ballgame": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. the crowd rises and cheers. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | Beach vacation": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. waves lap the shore, umbrellas flutter. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | Holiday dinner": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. steam rises off dishes, plates are passed. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  },
+  "Disposable 2000s | First day of school": {
+    "compiled_prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. 2000s disposable camera, hard flash, cool cast",
+    "prompt": "Mom looks up from the presents and smiles. Mom says \"Merry Christmas\". Danny, 7 tears the paper off a box. snow starts falling outside the window. a wave from the sidewalk, the bus idling behind. 2000s disposable camera, hard flash, cool cast. The scene continues naturally from this exact moment. Subtle, realistic motion: people move as they were about to, hair and clothing shift in the breeze, background elements continue their action. Camera stays still. Photorealistic, home-video feel.",
+    "negative_prompt": "worst quality, distorted faces, extra limbs, warping, jump cuts, text, watermark"
+  }
+}

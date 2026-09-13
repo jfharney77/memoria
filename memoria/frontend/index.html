@@ -152,6 +152,11 @@ button{font-family:'Instrument Sans',sans-serif;cursor:pointer}
   justify-content:center;z-index:70}
 .modal{background:var(--raised);border:1px solid var(--kraft);border-radius:12px;padding:24px 26px;
   max-width:380px;width:calc(100% - 48px);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.modal.wide{max-width:640px;max-height:calc(100vh - 48px);overflow-y:auto}
+.recipe{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin-bottom:20px;align-items:baseline}
+.recipe dt{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.1em;color:var(--muted);white-space:nowrap}
+.recipe dd{margin:0;font-size:13px;color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere}
+.recipe dd.mono{font-family:'Space Mono',monospace;font-size:11.5px;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -226,11 +231,11 @@ function renderToast() {
   if (state.toast) document.body.insertAdjacentHTML("beforeend",
     `<div class="toast" id="toast">${esc(state.toast)}</div>`);
 }
-function quietModal(html) {
+function quietModal(html, wide) {
   return new Promise(resolve => {
     const wrap = document.createElement("div");
     wrap.className = "modal-scrim";
-    wrap.innerHTML = `<div class="modal">${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${wide ? "wide" : ""}">${html}</div>`;
     wrap.addEventListener("click", e => { if (e.target === wrap) { wrap.remove(); resolve(null); } });
     wrap.querySelectorAll("[data-val]").forEach(b => b.addEventListener("click", () => {
       const val = b.dataset.val === "__input__" ? ($("#modal-input", wrap)?.value ?? "") : b.dataset.val;
@@ -376,7 +381,8 @@ function renderDirect() {
         <div class="mono" style="margin-top:14px;font-size:11px;color:var(--muted);letter-spacing:.05em">
           tap a face to direct that person · the style preview updates with the era</div>
         <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:10px;color:var(--faint);letter-spacing:.08em">
-          ${p.kept_clip ? `<span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
+          ${p.kept_clip ? `<span id="kept-recipe" style="cursor:pointer">HOW THIS WAS MADE</span>
+            <span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
           <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
         </div>
       </div>
@@ -464,6 +470,7 @@ function renderDirect() {
   $("#imagine").addEventListener("click", imagine);
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#discard-kept")?.addEventListener("click", discardKept);
+  $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   if (state.drawerOpen) renderDrawer();
 }
 async function suggestScene() {
@@ -594,12 +601,68 @@ async function imagine(skipPreflight) {
       }),
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
+  startBatch(res, state.preflight?.eta_seconds ?? null);
+}
+function startBatch(res, eta) {
   state.batch = res.batch_id; state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
   state.developing = true; state.stage = 0; state.drawerOpen = false;
-  state.progress = {n: res.clip_ids.length, done: 0, current: null, eta: state.preflight?.eta_seconds ?? null};
+  state.progress = {n: res.clip_ids.length, done: 0, current: null, eta};
   renderDeveloping();
   clearInterval(pollTimer);
   pollTimer = setInterval(pollBatch, 2000);
+}
+
+/* ---------- recipe: everything needed to reproduce a take ---------- */
+function recipeRows(t) {
+  const r = t.recipe || {}, st = r.settings || {};
+  const engine = st.backend === "fal" ? `Restore · ${st.model || "cloud"}`
+    : `Sketch · ${st.model || "local"}`;
+  const shape = st.backend === "fal" ? `${st.seconds || 5} s at the model's resolution`
+    : `${st.width}×${st.height} · ${st.num_frames} frames at ${st.fps} fps · ${st.num_inference_steps} steps`;
+  return [
+    ["PROMPT", r.prompt, true],
+    ["NEGATIVE", r.negative_prompt, true],
+    ["SEED", r.seed ?? "not recorded (made before seeds were saved)", true],
+    ["ENGINE", engine],
+    ["SETTINGS", st.backend ? shape : "not recorded"],
+    ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}` : "none", !!r.era_filter],
+    ["OCCASION", r.occasion || "none"],
+  ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
+}
+async function showRecipe(t, what) {
+  if (!t) return;
+  const choice = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:6px">How ${esc(what)} was made</div>
+    <div style="font-size:13px;color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
+      The same prompt, seed and settings make it again${t.recipe?.settings?.backend === "fal" ? " (cloud models may still vary a little)" : ""}.</div>
+    <dl class="recipe">${recipeRows(t)}</dl>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button class="keep-btn ready" data-val="exact">Regenerate with this exact prompt</button>
+      <button class="secondary" data-val="tweak">Tweak prompt</button>
+      <button class="secondary" data-val="">Close</button>
+    </div>`, true);
+  if (choice === "exact") return regenerate(t, {});
+  if (choice !== "tweak") return;
+  const edited = await quietModal(`
+    <div style="font-family:'Young Serif',serif;font-size:18px;margin-bottom:10px">Tweak the prompt</div>
+    <div style="font-size:13px;color:var(--muted-warm);line-height:1.5;margin-bottom:12px">
+      This text goes to the model as written. The seed and settings stay the same, so only your change is different.</div>
+    <textarea id="modal-input" style="min-height:160px;margin-bottom:16px">${esc(t.recipe?.prompt || "")}</textarea>
+    <div style="display:flex;gap:12px">
+      <button class="keep-btn ready" data-val="__input__">Imagine with this prompt</button>
+      <button class="secondary" data-val="">Cancel</button>
+    </div>`, true);
+  if (edited === null || !edited.trim()) return;
+  regenerate(t, {prompt: edited});
+}
+async function regenerate(t, body) {
+  let res;
+  try {
+    res = await api(`/api/clips/${t.id}/regenerate`, {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  } catch (err) { return showToast("Could not start: " + err.message); }
+  if (state.screen !== "direct") return showToast("Imagining it again. The print shows DEVELOPING… until it's ready.");
+  startBatch(res, null);
 }
 function summarize(b) {
   const t = b.takes, done = t.filter(x => x.status === "done").length;
@@ -699,7 +762,10 @@ function renderDrawer() {
             </div>
             <div class="take-pick" style="display:flex;justify-content:space-between;gap:8px">
               <span>${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
-              <span data-discard="${i}" style="color:var(--faint);cursor:pointer">DISCARD</span>
+              <span style="display:flex;gap:12px">
+                <span data-recipe="${i}" style="color:var(--faint);cursor:pointer">DETAILS</span>
+                <span data-discard="${i}" style="color:var(--faint);cursor:pointer">DISCARD</span>
+              </span>
             </div>
           </div>`).join("")}
       </div>
@@ -712,6 +778,14 @@ function renderDrawer() {
     </div>` : "";
   if (!state.drawerOpen) return;
   $("#close-drawer").addEventListener("click", () => { state.drawerOpen = false; renderDrawer(); });
+  mount.querySelectorAll("[data-recipe]").forEach(el => el.addEventListener("click", e => {
+    e.stopPropagation();
+    const i = +el.dataset.recipe;
+    state.drawerOpen = false; renderDrawer();
+    showRecipe(state.takes[i], `take 0${i + 1}`).then(() => {
+      if (!state.developing && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
+    });
+  }));
   mount.querySelectorAll("[data-discard]").forEach(el => el.addEventListener("click", async e => {
     e.stopPropagation();
     const i = +el.dataset.discard, t = state.takes[i];

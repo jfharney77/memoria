@@ -2,7 +2,12 @@
 
 Merges per-person directions, the scene direction, the occasion pack's motion
 template, and the era's look into one video prompt. The generic motion suffix
-is appended later by video.build_prompt().
+is appended by video.build_prompt(); recipe() returns every piece together so a
+take stores (and shows) exactly what the model received.
+
+Golden snapshots of every era x occasion pack live in tests/snapshots/prompts.json.
+Changing any wording here fails tests/test_prompts.py until the snapshot is
+regenerated (UPDATE_SNAPSHOTS=1), which makes the change a reviewable diff.
 """
 
 # Occasion packs: motion template (goes into the video prompt) and ambience
@@ -59,3 +64,16 @@ def compile(scene: str = "", directions: list | None = None,
     if era in ERAS:
         parts.append(ERAS[era])
     return ". ".join(p.strip().rstrip(".") for p in parts if p.strip())
+
+
+def recipe(scene: str = "", directions: list | None = None,
+           occasion: str | None = None, era: str | None = None, fallback: str = "") -> dict:
+    """The full text side of a take: compiled prompt, what the model gets, negative prompt."""
+    from backend.generation.video import DEFAULT_NEGATIVE_PROMPT, build_prompt
+
+    compiled = compile(scene, directions, occasion, era) or fallback
+    return {
+        "compiled_prompt": compiled,
+        "prompt": build_prompt(compiled),
+        "negative_prompt": DEFAULT_NEGATIVE_PROMPT,
+    }

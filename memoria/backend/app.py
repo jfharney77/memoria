@@ -88,7 +88,10 @@ def init_db():
                          # job tracking: explicit states, progress, timing, VRAM
                          ("progress", "REAL"), ("started_at", "REAL"), ("finished_at", "REAL"),
                          ("error_detail", "TEXT"), ("peak_vram_gb", "REAL"),
-                         ("settings", "TEXT")]:
+                         ("settings", "TEXT"),
+                         # the take's recipe: exactly what the model received
+                         ("final_prompt", "TEXT"), ("negative_prompt", "TEXT"),
+                         ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
             if col not in clip_cols:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {ddl}")
         conn.execute("UPDATE clips SET status='failed' WHERE status='error'")
@@ -163,11 +166,15 @@ def run_job(clip_id: str):
         if not photo_path.exists():
             raise FileNotFoundError(f"photo file missing: {photo_path.name}")
         out_path = originals.guard_derivative(CLIPS_DIR / f"{clip_id}.mp4")
+        exact = row["final_prompt"] is not None  # rows from before recipes were stored aren't
         video_gen.generate(
             image_path=str(photo_path),
-            prompt=row["prompt"] or "",
+            prompt=row["final_prompt"] if exact else (row["prompt"] or ""),
             out_path=str(out_path),
             backend=backend,
+            negative_prompt=row["negative_prompt"],
+            seed=row["seed"],
+            exact=exact,
             settings=settings,
             on_stage=set_stage,
             report=report,
@@ -179,8 +186,8 @@ def run_job(clip_id: str):
         with db() as conn:
             conn.execute(
                 "UPDATE clips SET status='done', filename=?, error=NULL, error_detail=NULL,"
-                " progress=1, finished_at=?, peak_vram_gb=? WHERE id=?",
-                (out_path.name, time.time(), report.get("peak_vram_gb"), clip_id),
+                " progress=1, finished_at=?, peak_vram_gb=?, seed=COALESCE(seed, ?) WHERE id=?",
+                (out_path.name, time.time(), report.get("peak_vram_gb"), report.get("seed"), clip_id),
             )
     except Exception as exc:  # every failure becomes a sentence the UI can show
         with db() as conn:
@@ -298,6 +305,28 @@ def _batch_settings(photo_id: str | None, backend: str | None, size: str, second
                                   seconds=seconds if seconds in video.FRAMES_FOR_SECONDS else 5)
 
 
+def _recipe(c) -> dict:
+    """Everything needed to reproduce a take, as shown next to it in the UI."""
+    import json
+    from backend.generation import style
+    from backend.generation.video import DEFAULT_NEGATIVE_PROMPT, build_prompt
+
+    return {
+        "compiled_prompt": c["prompt"] or "",
+        "prompt": c["final_prompt"] if c["final_prompt"] is not None else build_prompt(c["prompt"] or ""),
+        "negative_prompt": c["negative_prompt"] if c["negative_prompt"] is not None else DEFAULT_NEGATIVE_PROMPT,
+        "seed": c["seed"],
+        "settings": json.loads(c["settings"]) if c["settings"] else None,
+        "era": c["era"],
+        "era_filter": style.ERA_FILTERS.get(c["era"]) if c["era"] else None,
+        "occasion": c["occasion"],
+        "scene": c["scene"],
+        "directions": json.loads(c["directions"]) if c["directions"] else [],
+        "source_clip_id": c["source_clip_id"],
+        "reproducible": c["final_prompt"] is not None and c["seed"] is not None,
+    }
+
+
 def _clip_json(c, conn=None) -> dict:
     import json
     return {
@@ -313,6 +342,7 @@ def _clip_json(c, conn=None) -> dict:
         "occasion": c["occasion"],
         "batch_id": c["batch_id"],
         "kept": bool(c["kept"]),
+        "recipe": _recipe(c),
     }
 
 
@@ -368,7 +398,6 @@ async def upload_photo(file: UploadFile = File(...), caption: str = ""):
 @app.post("/api/photos/{photo_id}/animate")
 def animate(photo_id: str, req: AnimateRequest):
     from backend.generation import prompts
-    import json
 
     with db() as conn:
         if not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL",
@@ -377,27 +406,88 @@ def animate(photo_id: str, req: AnimateRequest):
 
     backend = req.backend or {"sketch": "local", "restore": "fal"}.get(req.engine or "", None)
     directions = [d.model_dump() for d in req.directions]
-    prompt = prompts.compile(req.scene, directions, req.occasion, req.era) or req.prompt
+    r = prompts.recipe(req.scene, directions, req.occasion, req.era, fallback=req.prompt)
     takes = max(1, min(3, req.takes))
     settings = _batch_settings(photo_id, backend, req.size, req.seconds)
+    return _queue_batch(photo_id, backend, takes, settings, r["compiled_prompt"], r["prompt"],
+                        r["negative_prompt"], seeds=[None] * takes, era=req.era,
+                        occasion=req.occasion, scene=req.scene, directions=directions)
+
+
+def _queue_batch(photo_id, backend, takes, settings, compiled, final_prompt, negative_prompt,
+                 seeds, era, occasion, scene, directions, source_clip_id=None) -> dict:
+    """Insert one clip row per take with its full recipe, then queue them."""
+    import json
+    from backend.generation.video import new_seed
 
     batch_id = uuid.uuid4().hex[:12]
     clip_ids = []
     with db() as conn:
-        for _ in range(takes):
+        for i in range(takes):
             clip_id = uuid.uuid4().hex[:12]
             conn.execute(
                 "INSERT INTO clips (id, photo_id, prompt, backend, status, created_at,"
-                " era, occasion, scene, directions, batch_id, settings)"
-                " VALUES (?,?,?,?, 'queued', ?,?,?,?,?,?,?)",
-                (clip_id, photo_id, prompt, backend, time.time(),
-                 req.era, req.occasion, req.scene, json.dumps(directions), batch_id,
-                 json.dumps(settings)),
+                " era, occasion, scene, directions, batch_id, settings,"
+                " final_prompt, negative_prompt, seed, source_clip_id)"
+                " VALUES (?,?,?,?, 'queued', ?,?,?,?,?,?,?,?,?,?,?)",
+                (clip_id, photo_id, compiled, backend, time.time(),
+                 era, occasion, scene, json.dumps(directions), batch_id,
+                 json.dumps(settings), final_prompt, negative_prompt,
+                 seeds[i] if seeds[i] is not None else new_seed(), source_clip_id),
             )
             clip_ids.append(clip_id)
     for cid in clip_ids:
         job_queue.put(cid)
     return {"batch_id": batch_id, "clip_ids": clip_ids, "clip_id": clip_ids[0], "status": "queued"}
+
+
+class RegenerateRequest(BaseModel):
+    prompt: str | None = None           # None = the take's exact prompt; text = tweaked
+    negative_prompt: str | None = None  # None = the take's exact negative prompt
+    same_seed: bool = True              # False = same recipe, new seed
+    takes: int = 1
+
+
+@app.get("/api/clips/{clip_id}")
+def clip_detail(clip_id: str):
+    with db() as conn:
+        row = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "clip not found")
+        return _clip_json(row, conn)
+
+
+@app.post("/api/clips/{clip_id}/regenerate")
+def regenerate_clip(clip_id: str, req: RegenerateRequest):
+    """Make the take again from its stored recipe: same prompt, negative prompt, seed,
+    settings and era, unless the request tweaks the prompt or asks for a new seed."""
+    import json
+
+    with db() as conn:
+        c = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not c:
+            raise HTTPException(404, "clip not found")
+        if not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL",
+                            (c["photo_id"],)).fetchone():
+            raise HTTPException(404, "The photo for this take has been removed from the shoebox.")
+    recipe = _recipe(c)
+    tweaked = req.prompt is not None and req.prompt.strip() != recipe["prompt"]
+    final_prompt = req.prompt.strip() if tweaked else recipe["prompt"]
+    if not final_prompt:
+        raise HTTPException(400, "The prompt is empty. Write what should happen, then try again.")
+    negative = recipe["negative_prompt"] if req.negative_prompt is None else req.negative_prompt.strip()
+    takes = max(1, min(3, req.takes))
+    same_seed = req.same_seed and recipe["seed"] is not None
+    seeds = [recipe["seed"] if same_seed and i == 0 else None for i in range(takes)]
+    settings = recipe["settings"] or _batch_settings(c["photo_id"], c["backend"], "standard", 5)
+    return _queue_batch(
+        c["photo_id"], c["backend"], takes, settings,
+        compiled=final_prompt if tweaked else recipe["compiled_prompt"],
+        final_prompt=final_prompt, negative_prompt=negative, seeds=seeds,
+        era=c["era"], occasion=c["occasion"], scene=c["scene"],
+        directions=json.loads(c["directions"]) if c["directions"] else [],
+        source_clip_id=clip_id,
+    )
 
 
 @app.get("/api/batches/{batch_id}")
