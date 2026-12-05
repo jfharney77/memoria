@@ -38,3 +38,9 @@ drawer 13.7%).
   take's caption row, where they truncated "preview on hover · tap to choose", to the top-right
   of the take frame. The developing overlay has CLOSE — IT KEEPS DEVELOPING and, new today,
   STOP MAKING THIS below the designed column.
+- **Later the same day: honest ETAs and SAVE A COPY.** Numbers unchanged on all eight screens.
+  The developing line now ends in the handoff's own words ("ABOUT 12 MINUTES ON YOUR MACHINE";
+  "— A GUESS UNTIL THE FIRST ONE IS DONE" when nothing has been timed yet), and the model-load
+  label reads "SLOWER ONLY THIS ONCE". SAVE A COPY is one more undesigned link in the kept-clip
+  row under the photo (direct, face and restore screens), in the same mono style; its modal is
+  not in the harness.
