@@ -10,7 +10,7 @@ would need a GPU or the network, binds a free port on 127.0.0.1, writes the port
 
 What is faked:
 - video.generate: walks the real job stages through on_stage, fills report, writes a
-  small valid MP4. Every call is appended to <control>/calls.jsonl so tests can see
+  small valid MP4. video.pipeline_loaded follows it: false until the first local take. Every call is appended to <control>/calls.jsonl so tests can see
   exactly what "the model" received.
 - style.apply_era: logged to <control>/eras.jsonl, no ffmpeg re-encode.
 - describe.suggest_scene: a fixed sentence, no Ollama.
@@ -26,6 +26,8 @@ so a test writes them into the scene box or the tweaked prompt):
 - oomlong        runs out of graphics memory unless the clip is 3 seconds or shorter
 - holdtake       the take waits at "generating 50%" until <control>/release exists,
                  reporting progress as it waits (so a stop request reaches it)
+- holdload       the take that has to load the model (the first local one) waits in
+                 "loading the model" until <control>/release exists
 - stalltake      the same wait, but silent: no progress reports, and the app's stall
                  threshold is shortened for that take so the page sees it as stuck
 """
@@ -128,6 +130,8 @@ def install_fakes(control: Path, sample_mp4: Path, app_module=None):
                 raise RuntimeError("Set FAL_KEY to use the cloud backend.")
         elif not loaded["model"]:
             on_stage("loading_model", None)
+            if "holdload" in prompt.lower():
+                _wait_for_release(lambda: on_stage("loading_model", None))
             time.sleep(STEP_SECONDS)
             loaded["model"] = True
 
@@ -184,6 +188,7 @@ def install_fakes(control: Path, sample_mp4: Path, app_module=None):
         return free, total
 
     video.generate = fake_generate
+    video.pipeline_loaded = lambda: loaded["model"]  # so the first take, and only it, is told it loads the model
     style.apply_era = fake_apply_era
     describe.suggest_scene = fake_suggest_scene
     preflight.gpu_memory_gb = fake_gpu_memory_gb

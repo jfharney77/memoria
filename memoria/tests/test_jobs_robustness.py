@@ -631,6 +631,7 @@ def test_a_cancelled_take_as_the_api_shows_it(app_module, client, photo, animate
     assert clip["eta_seconds"] is None and clip["stalled"] is False and clip["progress"] is None
     job = client.get(f"/api/jobs/{cid}").json()
     assert job == {"id": cid, "status": "cancelled", "progress": None, "eta_seconds": None,
+                   "eta_basis": None, "eta_load_seconds": None,
                    "stalled": False, "error": None, "url": None}
     album = next(p for p in client.get("/api/photos").json() if p["id"] == photo["id"])
     assert album["developing"] is False and album["kept_clip"] is None
@@ -644,7 +645,7 @@ def test_a_cancelled_take_as_the_api_shows_it(app_module, client, photo, animate
 
 
 def test_cancelled_takes_are_not_counted_as_work_ahead(app_module, client, animate, monkeypatch):
-    monkeypatch.setattr(app_module, "_take_seconds", lambda conn, backend: 100.0)
+    monkeypatch.setattr(app_module, "_take_estimate", lambda conn, backend, settings=None: (100.0, "observed"))
     batch = animate(takes=2)
     first, second = batch["clip_ids"]
     etas = [t["eta_seconds"] for t in client.get(f"/api/batches/{batch['batch_id']}").json()["takes"]]

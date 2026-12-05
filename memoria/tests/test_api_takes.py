@@ -270,7 +270,12 @@ def test_each_take_is_a_row_with_the_shared_recipe_and_its_own_seed(app_module, 
         assert r["photo_id"] == photo["id"] and r["batch_id"] == batch["batch_id"]
         assert r["status"] == "queued" and r["backend"] == "local"
         assert r["prompt"] == expected["compiled_prompt"]
-        assert r["final_prompt"] == expected["prompt"] == video.build_prompt(r["prompt"])
+        # the model gets the direction as sentences, what stays put, then the era's look
+        assert r["final_prompt"] == expected["prompt"] == (
+            'Gran waves. Gran says "hello". The cake arrives. Candles flicker and are blown out. '
+            f"{video.STAY_PUT} 1990s camcorder footage, tape softness. {video.CLOSING}")
+        assert r["final_prompt"] == video.build_prompt(
+            prompts.compile("the cake arrives", directions, "Birthday"), prompts.ERAS["90s camcorder"])
         assert r["negative_prompt"] == video.DEFAULT_NEGATIVE_PROMPT
         assert (r["era"], r["occasion"], r["scene"]) == ("90s camcorder", "Birthday", "the cake arrives")
         assert json.loads(r["directions"]) == directions
@@ -345,7 +350,7 @@ def test_legacy_free_form_prompt(app_module, client, photo, generator):
     batch = animate(client, photo["id"], prompt="the dog runs to the door")
     r = clip_row(app_module, batch["clip_id"])
     assert r["prompt"] == "the dog runs to the door"
-    assert r["final_prompt"] == f"the dog runs to the door. {video.DEFAULT_MOTION_PROMPT}"
+    assert r["final_prompt"] == f"The dog runs to the door. {video.DEFAULT_MOTION_PROMPT}"
     assert r["negative_prompt"] == video.DEFAULT_NEGATIVE_PROMPT
     assert r["scene"] == "" and json.loads(r["directions"]) == []
     assert r["era"] is None and r["occasion"] is None
@@ -372,7 +377,7 @@ def test_animate_with_nothing_to_say_uses_the_default_motion(app_module, client,
     from backend.generation import video
     batch = animate(client, photo["id"])
     r = clip_row(app_module, batch["clip_id"])
-    assert r["prompt"] == "" and r["final_prompt"] == video.DEFAULT_MOTION_PROMPT
+    assert r["prompt"] == "" and r["final_prompt"] == video.BARE_MOTION_PROMPT
 
 
 def test_animate_does_not_touch_the_original(app_module, client, photo, generator):
@@ -398,13 +403,14 @@ def test_batch_lists_takes_in_creation_order(client, photo):
     batch = animate(client, photo["id"], takes=3)
     other = animate(client, photo["id"], takes=2)
     body = client.get(f"/api/batches/{batch['batch_id']}").json()
-    assert set(body) == {"batch_id", "takes", "eta_seconds"}
+    assert set(body) == {"batch_id", "takes", "eta_seconds", "eta_basis", "eta_load_seconds"}
     assert body["batch_id"] == batch["batch_id"]
     assert [t["id"] for t in body["takes"]] == batch["clip_ids"]
     assert all(t["batch_id"] == batch["batch_id"] for t in body["takes"])
     assert not {t["id"] for t in body["takes"]} & set(other["clip_ids"])
     for t in body["takes"]:
-        assert set(t) == {"id", "status", "progress", "eta_seconds", "stalled", "error", "settings",
+        assert set(t) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
+                         "stalled", "error", "settings",
                           "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
         assert t["status"] == "queued" and t["url"] is None and t["kept"] is False
         assert t["stalled"] is False
@@ -419,7 +425,7 @@ def test_takes_queued_at_the_same_instant_keep_their_queue_order(app_module, cli
 
 
 def test_batch_eta_counts_one_take_time_per_queued_take(app_module, client, photo, generator, monkeypatch):
-    monkeypatch.setattr(app_module, "_take_seconds", lambda conn, backend: 100.0)
+    monkeypatch.setattr(app_module, "_take_estimate", lambda conn, backend, settings=None: (100.0, "observed"))
     batch = animate(client, photo["id"], takes=3)
     body = client.get(f"/api/batches/{batch['batch_id']}").json()
     etas = [t["eta_seconds"] for t in body["takes"]]
@@ -478,7 +484,7 @@ def test_batch_shows_a_done_and_failed_mix(app_module, client, photo, generator)
 
 
 def test_batch_while_a_take_is_being_made(app_module, client, photo, generator, monkeypatch):
-    monkeypatch.setattr(app_module, "_take_seconds", lambda conn, backend: 100.0)
+    monkeypatch.setattr(app_module, "_take_estimate", lambda conn, backend, settings=None: (100.0, "observed"))
     batch = animate(client, photo["id"], takes=2)
     seen = []
 
@@ -521,7 +527,8 @@ def test_job_shape_and_url_only_once_done(app_module, client, photo, generator):
     batch = animate(client, photo["id"])
     cid = batch["clip_id"]
     job = client.get(f"/api/jobs/{cid}").json()
-    assert set(job) == {"id", "status", "progress", "eta_seconds", "stalled", "error", "url"}
+    assert set(job) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
+                        "stalled", "error", "url"}
     assert job["stalled"] is False
     assert job["id"] == cid and job["status"] == "queued"
     assert job["progress"] is None and job["error"] is None and job["url"] is None
@@ -534,7 +541,8 @@ def test_job_shape_and_url_only_once_done(app_module, client, photo, generator):
     assert during[0]["eta_seconds"] is not None
 
     job = client.get(f"/api/jobs/{cid}").json()
-    assert job == {"id": cid, "status": "done", "progress": 1, "eta_seconds": None, "stalled": False,
+    assert job == {"id": cid, "status": "done", "progress": 1, "eta_seconds": None, "eta_basis": None,
+                   "eta_load_seconds": None, "stalled": False,
                    "error": None, "url": f"/media/clips/{cid}.mp4"}
     assert client.get(job["url"]).status_code == 200
 
@@ -556,7 +564,8 @@ def test_clip_detail_shape_and_url_only_once_done(app_module, client, photo, gen
     cid = batch["clip_id"]
     row = clip_row(app_module, cid)
     clip = client.get(f"/api/clips/{cid}").json()
-    assert set(clip) == {"id", "status", "progress", "eta_seconds", "stalled", "error", "settings",
+    assert set(clip) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
+                         "stalled", "error", "settings",
                          "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
     assert clip["id"] == cid and clip["status"] == "queued" and clip["url"] is None
     assert clip["eta_seconds"] is not None and clip["kept"] is False

@@ -40,6 +40,9 @@ GPU_ROOMY = (100.0, 100.0)
 def clean_env(monkeypatch):
     for var in ("VIDEO_BACKEND", "NUM_FRAMES", "NUM_STEPS", "LTX_MODEL", "FAL_MODEL", "FAL_KEY"):
         monkeypatch.delenv(var, raising=False)
+    # The model counts as loaded here, so these tests are about takes alone. What loading
+    # it adds to an estimate is covered in test_eta.py.
+    monkeypatch.setattr(video, "pipeline_loaded", lambda: True)
 
 
 @pytest.fixture()
@@ -104,11 +107,13 @@ def test_unknown_engine_or_backend_is_refused(client, gpu, monkeypatch, body, de
 
 def test_response_shape(client, gpu):
     out = _post(client, engine="sketch")
-    assert set(out) == {"ok", "need_gb", "have_gb", "message", "takes", "settings", "eta_seconds"}
+    assert set(out) == {"ok", "need_gb", "have_gb", "message", "takes", "settings", "eta_seconds",
+                        "eta_basis", "eta_load_seconds"}
     assert out["ok"] is True and out["takes"] == 1
-    # >= 0, not > 0: other tests' fake takes finish in under a millisecond, and the
-    # observed pace they leave in the shared database rounds to zero seconds.
-    assert isinstance(out["eta_seconds"], int) and out["eta_seconds"] >= 0
+    # Never zero: other tests' fake takes finish in under a millisecond, but a take still
+    # to come always counts for at least MIN_TAKE_SECONDS.
+    assert isinstance(out["eta_seconds"], int) and out["eta_seconds"] >= 5
+    assert out["eta_basis"] in ("observed", "scaled", "guess") and out["eta_load_seconds"] == 0
     assert set(out["settings"]) == {"backend", "model", "size", "seconds", "width", "height",
                                     "num_frames", "num_inference_steps", "fps"}
 
@@ -141,7 +146,7 @@ def test_takes_are_clamped(app_module, client, gpu, asked, used):
     out = _post(client, engine="sketch", takes=asked)
     assert out["takes"] == used
     with app_module.db() as conn:
-        per = app_module._take_seconds(conn, "local")
+        per = max(app_module._take_estimate(conn, "local", out["settings"])[0], 5.0)
     assert out["eta_seconds"] == round(per * used)
     assert out["message"].startswith("1 take " if used == 1 else f"{used} takes ")
 
@@ -154,9 +159,10 @@ def test_more_takes_cost_time_not_memory(client, gpu):
 
 
 def test_fal_eta_uses_the_cloud_pace(app_module, client, gpu):
+    out = _post(client, engine="restore", takes=3)
     with app_module.db() as conn:
-        per = app_module._take_seconds(conn, "fal")
-    assert _post(client, engine="restore", takes=3)["eta_seconds"] == round(per * 3)
+        per = max(app_module._take_estimate(conn, "fal", out["settings"])[0], 5.0)
+    assert out["eta_seconds"] == round(per * 3)
 
 
 # ---------------------------------------------------------- route: settings
@@ -548,11 +554,11 @@ def test_take_seconds_ignores_takes_that_did_not_finish(app_module, mem):
     assert app_module._take_seconds(mem, "local") == 240.0
 
 
-def test_take_seconds_is_the_mean_of_finished_takes(app_module, mem):
+def test_take_seconds_is_the_median_of_finished_takes(app_module, mem):
     _done(mem, "a", 100, finished_at=500.0)
     _done(mem, "b", 200, finished_at=600.0)
     _done(mem, "c", 330, finished_at=700.0)
-    assert app_module._take_seconds(mem, "local") == pytest.approx(210.0)
+    assert app_module._take_seconds(mem, "local") == pytest.approx(200.0)  # the mean would be 210
 
 
 def test_take_seconds_is_per_backend(app_module, mem):
@@ -563,16 +569,16 @@ def test_take_seconds_is_per_backend(app_module, mem):
     assert app_module._take_seconds(mem, "fal") == pytest.approx(45.0)
 
 
-def test_take_seconds_uses_only_the_last_ten(app_module, mem):
-    # two old slow takes, then ten recent ones of 10..100 s
-    _done(mem, "old1", 5000, finished_at=10.0)
-    _done(mem, "old2", 7000, finished_at=20.0)
-    for i in range(10):
+def test_take_seconds_uses_only_the_last_five(app_module, mem):
+    # seven old slow takes, then five recent ones of 10..50 s
+    for i in range(7):
+        _done(mem, f"old{i}", 5000 + i, finished_at=10.0 + i)
+    for i in range(5):
         _done(mem, f"new{i}", 10 * (i + 1), finished_at=10_000.0 + i)
-    assert app_module._take_seconds(mem, "local") == pytest.approx(55.0)
-    # one more recent take pushes the oldest of the ten (the 10 s one) out of the window
+    assert app_module._take_seconds(mem, "local") == pytest.approx(30.0)
+    # one more recent take pushes the oldest of the five (the 10 s one) out of the window
     _done(mem, "newest", 120, finished_at=20_000.0)
-    assert app_module._take_seconds(mem, "local") == pytest.approx((sum(range(20, 101, 10)) + 120) / 10)
+    assert app_module._take_seconds(mem, "local") == pytest.approx(40.0)  # median of 20 30 40 50 120
 
 
 def test_take_seconds_ignores_missing_and_non_positive_durations(app_module, mem):
@@ -586,8 +592,8 @@ def test_take_seconds_ignores_missing_and_non_positive_durations(app_module, mem
     assert app_module._take_seconds(mem, "local") == pytest.approx(120.0)
 
 
-def test_take_seconds_skips_unusable_durations_before_taking_the_last_ten(app_module, mem):
-    """Ten recent takes with no usable duration must not push the real ones out of the window."""
+def test_take_seconds_skips_unusable_durations_before_taking_the_last_few(app_module, mem):
+    """Recent takes with no usable duration must not push the real ones out of the window."""
     _done(mem, "ok1", 100, finished_at=500.0)
     _done(mem, "ok2", 140, finished_at=501.0)
     for i in range(6):
@@ -668,7 +674,7 @@ def test_each_take_ahead_is_timed_at_its_own_backends_pace(app_module, mem, froz
     assert app_module._eta_seconds(mem, row) == 60 + 60 + 240
 
 
-@pytest.mark.parametrize("status", ["loading_model", "generating", "encoding"])
+@pytest.mark.parametrize("status", ["generating", "encoding"])  # loading_model: see test_eta.py
 def test_take_in_progress_ahead_contributes_its_remainder(app_module, mem, frozen, status):
     _add(mem, "busy", status, created_at=1000.0, started_at=NOW - 40)
     row = _add(mem, "q", "queued", created_at=1001.0)
@@ -676,8 +682,14 @@ def test_take_in_progress_ahead_contributes_its_remainder(app_module, mem, froze
 
 
 def test_take_in_progress_reports_its_own_remainder(app_module, mem, frozen):
-    row = _add(mem, "busy", "loading_model", started_at=NOW - 90)
+    row = _add(mem, "busy", "encoding", started_at=NOW - 90)
     assert app_module._eta_seconds(mem, row) == 150
+
+
+def test_a_take_still_loading_the_model_has_all_of_itself_to_come(app_module, mem, frozen):
+    # 20 s into a load guessed at 60 s: 40 s of loading left, then the whole take
+    row = _add(mem, "busy", "loading_model", started_at=NOW - 20)
+    assert app_module._eta_seconds(mem, row) == 40 + 240
 
 
 def test_progress_extrapolates_from_the_takes_own_pace(app_module, mem, frozen):
@@ -909,12 +921,12 @@ def test_resolve_settings_treats_any_other_backend_as_local():
 
 @pytest.mark.parametrize("given", ["", "   ", None, "\n"])
 def test_build_prompt_with_nothing_is_the_motion_prompt(given):
-    assert video.build_prompt(given) == video.DEFAULT_MOTION_PROMPT
+    assert video.build_prompt(given) == video.BARE_MOTION_PROMPT
 
 
 def test_build_prompt_appends_the_motion_prompt():
-    assert video.build_prompt("she waves") == f"she waves. {video.DEFAULT_MOTION_PROMPT}"
-    assert video.build_prompt("  she waves \n") == f"she waves. {video.DEFAULT_MOTION_PROMPT}"
+    assert video.build_prompt("she waves") == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
+    assert video.build_prompt("  she waves \n") == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
 
 
 @pytest.mark.parametrize("given", ["She waves.", "She waves. ", "Is it snowing?", "Look!", "And then…"])
@@ -954,7 +966,7 @@ def backends(monkeypatch):
 def test_generate_adds_the_motion_suffix_unless_exact(backends):
     video.generate("i.jpg", "she waves", "o.mp4")
     assert backends["backend"] == "local"
-    assert backends["prompt"] == f"she waves. {video.DEFAULT_MOTION_PROMPT}"
+    assert backends["prompt"] == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
     video.generate("i.jpg", "she waves", "o.mp4", exact=True)
     assert backends["prompt"] == "she waves"
 

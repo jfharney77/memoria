@@ -499,10 +499,10 @@ def test_legacy_take_without_any_prompt_regenerates_with_the_default_motion(
         app_module, client, legacy_clip, prompt):
     lg = legacy_clip(prompt=prompt)
     recipe = client.get(f"/api/clips/{lg['clip_id']}").json()["recipe"]
-    assert recipe["compiled_prompt"] == "" and recipe["prompt"] == video.DEFAULT_MOTION_PROMPT
+    assert recipe["compiled_prompt"] == "" and recipe["prompt"] == video.BARE_MOTION_PROMPT
     r = _regen(client, lg["clip_id"])
     assert r.status_code == 200
-    assert _row(app_module, r.json()["clip_id"])["final_prompt"] == video.DEFAULT_MOTION_PROMPT
+    assert _row(app_module, r.json()["clip_id"])["final_prompt"] == video.BARE_MOTION_PROMPT
 
 
 def test_legacy_take_can_be_tweaked(app_module, client, legacy_clip):
@@ -552,7 +552,10 @@ def test_clip_detail_recipe_has_every_field(app_module, client, take):
     row = _row(app_module, take["clip_id"])
     assert recipe["compiled_prompt"] == expected["compiled_prompt"] == body["prompt"]
     assert recipe["prompt"] == expected["prompt"]
-    assert recipe["prompt"].endswith(video.DEFAULT_MOTION_PROMPT)
+    assert recipe["prompt"] == (
+        'Nana claps her hands. Nana says "There it goes". The dog runs past. '
+        "The kite lifts off the sand. Waves lap the shore, umbrellas flutter. "
+        f"{video.STAY_PUT} 1990s camcorder footage, tape softness. {video.CLOSING}")
     assert recipe["negative_prompt"] == video.DEFAULT_NEGATIVE_PROMPT
     assert recipe["seed"] == row["seed"] and 0 <= recipe["seed"] < 2**31
     assert recipe["settings"] == body["settings"] == json.loads(row["settings"])
@@ -577,7 +580,7 @@ def test_recipe_without_an_era_has_no_filter(client, photos):
     assert recipe["era"] is None and recipe["era_filter"] is None
     assert recipe["occasion"] is None and recipe["scene"] == "" and recipe["directions"] == []
     assert recipe["compiled_prompt"] == "she waves"
-    assert recipe["prompt"] == f"she waves. {video.DEFAULT_MOTION_PROMPT}"
+    assert recipe["prompt"] == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
 
 
 @pytest.mark.parametrize("era", list(style.ERA_FILTERS))

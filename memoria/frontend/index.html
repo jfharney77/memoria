@@ -5,14 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reverie</title>
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/tokens.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
   color:var(--text);font-family:var(--font-ui)}
 a{color:var(--safelight);text-decoration:none} a:hover{color:var(--text)}
+/* Resets so real buttons and headings look exactly like the spans and divs they replace.
+   Kept above every component rule: a component class of the same weight wins by coming later. */
+.ctl{appearance:none;background:none;border:0;border-radius:0;margin:0;padding:0;font:inherit;color:inherit;
+  letter-spacing:inherit;word-spacing:inherit;line-height:inherit;text-align:inherit;text-transform:inherit;
+  text-indent:inherit;cursor:pointer}
+.hx{margin:0;font-size:inherit;font-weight:inherit}
 .serif{font-family:var(--font-display)}
 .mono{font-family:var(--font-mono)}
 .hand{font-family:var(--font-hand)}
@@ -21,6 +26,9 @@ textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);bord
 textarea{min-height:52px;resize:vertical}
 textarea:focus,input:focus{border-color:var(--safelight)}
 button{font-family:var(--font-ui);cursor:pointer}
+/* Keyboard focus only: a mouse click never shows the ring. Text fields keep their border-colour cue. */
+:focus-visible:not(textarea,input){outline:2px solid var(--safelight);outline-offset:2px}
+[tabindex="-1"]:focus-visible:not(textarea,input){outline:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
 @keyframes drift{0%{background-position:0 0}100%{background-position:120px 80px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -36,6 +44,7 @@ button{font-family:var(--font-ui);cursor:pointer}
   border:1px solid var(--input-edge);border-bottom:none;cursor:pointer;white-space:nowrap}
 .tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;
   border:none;transform:translateY(1px)}
+.tab.drop{border-color:var(--safelight);color:var(--text)}
 .tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
 .grid{padding:0 var(--gutter) 90px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
 .print{cursor:pointer;position:relative;transition:transform var(--dur-hover)}
@@ -116,7 +125,6 @@ button{font-family:var(--font-ui);cursor:pointer}
 .dev-scrim{position:fixed;inset:0;background:var(--scrim-deep);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:26px;z-index:50}
 .dev-print{background:var(--paper);padding:12px 12px 36px;box-shadow:0 0 60px var(--safelight-glow);transform:rotate(-1deg)}
-.dev-close span{cursor:pointer}
 .dev-photo{width:300px;aspect-ratio:4/3;background:var(--raised);transition:filter var(--dur-develop);overflow:hidden;position:relative}
 .dev-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .dev-bar{width:280px;height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
@@ -130,13 +138,17 @@ button{font-family:var(--font-ui);cursor:pointer}
 .drawer{position:fixed;left:0;right:0;bottom:0;background:var(--drawer);border-top:2px solid var(--kraft);
   box-shadow:var(--shadow-drawer);padding:26px var(--gutter) 30px;z-index:60}
 .takes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:980px}
-.take{cursor:pointer;border:1px solid var(--edge);border-radius:var(--radius-10);overflow:hidden;background:var(--bg)}
+.take{position:relative;cursor:pointer;border:1px solid var(--edge);border-radius:var(--radius-10);overflow:hidden;background:var(--bg)}
 .take.on{border-color:var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring-soft)}
 .take-frame{position:relative;aspect-ratio:16/9;background:var(--raised);display:flex;align-items:center;justify-content:center;overflow:hidden}
 .take-frame img,.take-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .take-actions{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--text-dim);
   position:absolute;top:8px;right:10px;z-index:2;display:flex;gap:12px}
-.take-actions span{cursor:pointer}
+.take-choose{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+@supports selector(:has(a)){
+  .take-choose:focus-visible{outline:none}
+  .take:has(.take-choose:focus-visible){outline:2px solid var(--safelight);outline-offset:2px}
+}
 .take-label{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;color:var(--safelight);
   position:absolute;top:8px;left:10px;z-index:2}
 .take-pick{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;padding:10px 12px;color:var(--faint)}
@@ -158,12 +170,16 @@ button{font-family:var(--font-ui);cursor:pointer}
 .recipe dt{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);white-space:nowrap}
 .recipe dd{margin:0;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;overflow-wrap:anywhere}
 .recipe dd.mono{font-family:var(--font-mono);font-size:var(--type-11);white-space:pre-wrap}
+.unused{list-style:none;margin:0 0 20px;padding:0;display:grid;gap:12px}
+.unused .mono{font-size:var(--type-11);color:var(--text);overflow-wrap:anywhere}
+.unused div+div{font-size:var(--type-13);color:var(--text-dim);line-height:1.5}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<main id="app"></main>
 <div id="overlays"></div>
-<input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" style="display:none">
+<div id="toasts" role="status" aria-live="polite"></div>
+<input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none">
 
 <script>
 "use strict";
@@ -193,7 +209,7 @@ const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds 
 // Real job states from the backend, in order; a take is one job.
 const ACTIVE = ["loading_model", "generating", "encoding", "adding_sound"];
 const PENDING = ["queued", ...ACTIVE];
-const STATE_LABEL = {queued: "WAITING ITS TURN", loading_model: "LOADING THE MODEL — SLOW THE FIRST TIME",
+const STATE_LABEL = {queued: "WAITING ITS TURN", loading_model: "LOADING THE MODEL — SLOWER ONLY THIS ONCE",
   generating: "GENERATING", encoding: "ENCODING", adding_sound: "ADDING SOUND", done: "DONE", failed: "DIDN'T DEVELOP", cancelled: "STOPPED"};
 const LENGTHS = [{id:5, label:"5 seconds"}, {id:3, label:"3 seconds"}];
 const SIZES = [{id:"standard", label:"Standard size"}, {id:"small", label:"Small size"}];
@@ -208,7 +224,7 @@ const state = {
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
   takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
-  toast: "",
+  toast: "", adding: false, dragging: false,
 };
 let pollTimer = null, toastTimer = null, preflightSeq = 0;
 
@@ -227,27 +243,97 @@ async function refreshPhotos() { state.photos = await api("/api/photos"); }
 /* ---------------- helpers ---------------- */
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function era() { return ERAS.find(e => e.id === state.era) || ERAS[2]; }
-function showToast(msg) {
+function showToast(msg, stay) {  // stay: a status that holds until the next toast replaces it
   state.toast = msg; renderToast();
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { state.toast = ""; renderToast(); }, 4200);
+  clearTimeout(toastTimer);
+  if (!stay) toastTimer = setTimeout(() => { state.toast = ""; renderToast(); }, 4200);
 }
 function renderToast() {
   $("#toast")?.remove();
-  if (state.toast) document.body.insertAdjacentHTML("beforeend",
+  if (state.toast) $("#toasts").insertAdjacentHTML("beforeend",
     `<div class="toast" id="toast">${esc(state.toast)}</div>`);
 }
-function quietModal(html, wide) {
+
+/* ---------------- keyboard focus ---------------- */
+// Every control carries a stable data-k. Screens are re-rendered with innerHTML, so focus is
+// put back on the control with the same key (and the caret where it was in a text field).
+function byKey(k) { return k ? document.querySelector(`[data-k="${CSS.escape(k)}"]`) : null; }
+function focusKey(...keys) {
+  for (const k of keys) { const el = byKey(k); if (el) { el.focus(); return true; } }
+  return false;
+}
+function keepFocus(render, fallback) {
+  const a = document.activeElement, k = a?.dataset?.k || null;
+  const caret = k && a.matches("textarea,input[type=text]") ? [a.selectionStart, a.selectionEnd, a.scrollTop] : null;
+  render();
+  if (!k || a.isConnected) return;
+  const same = byKey(k), el = same || byKey(fallback) || byKey("top");
+  if (!el) return;
+  el.focus({preventScroll: !!same});
+  if (same && caret) { same.setSelectionRange(caret[0], caret[1]); same.scrollTop = caret[2]; }
+}
+const modalStack = [];
+let modalSeq = 0;
+// Only the top layer (a quiet modal, else the developing overlay) can be reached.
+function syncInert() {
+  const modal = modalStack.length > 0, dev = $("#dev");
+  $("#app").inert = modal || !!dev;
+  if (dev) dev.inert = modal;
+}
+function trapTab(e, root) {
+  const stops = [...root.querySelectorAll("button,input,textarea")].filter(el => !el.disabled);
+  if (!stops.length) return e.preventDefault();
+  const first = stops[0], last = stops[stops.length - 1], a = document.activeElement;
+  if (e.shiftKey && (a === first || !stops.includes(a))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (a === last || !stops.includes(a))) { e.preventDefault(); first.focus(); }
+}
+document.addEventListener("keydown", e => {
+  if (e.isComposing) return;
+  const modal = modalStack[modalStack.length - 1], dev = $("#dev");
+  if (e.key === "Escape") {
+    if (modal) modal.close(null);
+    else if (dev) closeDeveloping();
+    else if (state.drawerOpen && state.screen === "direct") closeDrawer();
+    else return;
+    e.preventDefault();
+  } else if (e.key === "Tab") {
+    if (modal) trapTab(e, modal.wrap); else if (dev) trapTab(e, dev);
+  } else if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('[role="button"]')) {
+    e.preventDefault(); e.target.click();   // cards that are not <button> elements
+  }
+});
+// A dialog: labelled by its title, focus moves in (the text field, else the button marked
+// data-first — the least destructive one), Tab stays inside, Escape, a click outside and a
+// button marked data-val="__cancel__" resolve null, and focus goes back to whatever opened
+// it (opts.back names a fallback key).
+function quietModal(html, wide, opts = {}) {
   return new Promise(resolve => {
+    const opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    const openerKey = opener?.dataset?.k || null, id = `modal-${++modalSeq}`;
     const wrap = document.createElement("div");
     wrap.className = "modal-scrim";
-    wrap.innerHTML = `<div class="modal ${wide ? "wide" : ""}">${html}</div>`;
-    wrap.addEventListener("click", e => { if (e.target === wrap) { wrap.remove(); resolve(null); } });
-    wrap.querySelectorAll("[data-val]").forEach(b => b.addEventListener("click", () => {
-      const val = b.dataset.val === "__input__" ? ($("#modal-input", wrap)?.value ?? "") : b.dataset.val;
-      wrap.remove(); resolve(val);
-    }));
+    wrap.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="${opts.alert ? "alertdialog" : "dialog"}" aria-modal="true" tabindex="-1">${html}</div>`;
+    const box = wrap.firstElementChild, input = $("#modal-input", box);
+    const title = $(".modal-title", box), desc = $("[data-desc]", box);
+    if (title) { title.id = `${id}-title`; box.setAttribute("aria-labelledby", title.id); }
+    if (desc) { desc.id = `${id}-desc`; box.setAttribute("aria-describedby", desc.id); }
+    if (input && title) input.setAttribute("aria-labelledby", title.id);
+    const entry = {wrap, close(val) {
+      const at = modalStack.indexOf(entry); if (at < 0) return;
+      modalStack.splice(at, 1); wrap.remove(); syncInert();
+      (opener?.isConnected ? opener : byKey(openerKey) || byKey(opts.back) || byKey("top"))?.focus();
+      resolve(val);
+    }};
+    wrap.addEventListener("click", e => { if (e.target === wrap) entry.close(null); });
+    wrap.querySelectorAll("[data-val]").forEach(b => b.addEventListener("click", () =>
+      entry.close(b.dataset.val === "__input__" ? (input?.value ?? "")
+        : b.dataset.val === "__cancel__" ? null : b.dataset.val)));
+    if (input?.matches("input")) input.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $('[data-val="__input__"]', box)?.click(); }
+    });
     document.body.appendChild(wrap);
-    $("#modal-input", wrap)?.focus();
+    modalStack.push(entry); syncInert();
+    (input || $("[data-first]", box) || box).focus();
   });
 }
 
@@ -261,30 +347,40 @@ function renderAlbum() {
   if (!tabs.includes(state.tab)) state.tab = "EVERYTHING";
   const prints = state.photos.filter(p =>
     state.tab === "EVERYTHING" || (p.occasion || "").toUpperCase() === state.tab);
-  $("#app").innerHTML = `
-    <header class="attic-header">
-      <div class="wordmark">Reverie<span>.</span></div>
+  document.title = "Reverie — the shoebox from the attic";
+  keepFocus(() => { $("#app").innerHTML = `
+    <header class="attic-header" tabindex="-1" data-k="top">
+      <h1 class="hx wordmark">Reverie<span>.</span></h1>
       <div class="tagline">the shoebox from the attic</div>
     </header>
-    <div class="tab-row">
-      ${tabs.map(t => `<span class="tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}">${esc(t)}</span>`).join("")}
-      <span class="tab" id="add-photo">+ ADD A PHOTO</span>
+    <div class="tab-row" role="group" aria-label="Occasions">
+      ${tabs.map(t => `<button type="button" class="ctl tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}" data-k="tab:${esc(t)}" aria-pressed="${t === state.tab}">${esc(t)}</button>`).join("")}
+      <button type="button" class="ctl tab ${state.dragging ? "drop" : ""}" id="add-photo" data-k="add-photo">+ ADD A PHOTO</button>
       <div class="tab-rule"></div>
     </div>
     <div class="grid">
       ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
         : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
-    </div>`;
+    </div>`; });
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
   prints.forEach((p, i) => {
     const el = $(`[data-print="${p.id}"]`);
     el.addEventListener("click", () => openPrint(p));
+    // a thumbnail that has gone missing: show the photo itself, once
+    const img = $("img", el);
+    img.addEventListener("error", () => { if (img.getAttribute("src") !== p.url) img.src = p.url; }, {once: true});
     const vid = $("video", el);
     if (vid && !reducedMotion) {
-      el.addEventListener("mouseenter", () => { vid.classList.add("playing"); vid.play().catch(() => {}); });
-      el.addEventListener("mouseleave", () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; });
+      const play = () => { vid.classList.add("playing"); vid.play().catch(() => {}); };
+      const stop = () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; };
+      el.addEventListener("mouseenter", play);
+      el.addEventListener("mouseleave", stop);
+      // keyboard focus previews the clip the way hovering does
+      el.addEventListener("focus", () => { if (el.matches(":focus-visible")) play(); });
+      el.addEventListener("blur", () => { if (!el.matches(":hover")) stop(); });
+      if (el.matches(":focus-visible")) play();   // focus was restored by the render above
     }
   });
 }
@@ -293,16 +389,21 @@ function printCard(p, i) {
   const live = !!p.kept_clip;
   let badge = "";
   if (p.tender) badge = `<span class="badge tender-badge">◦ TENDER</span>`;
-  else if (live) badge = `<span class="badge live"><span class="dot">●</span> LIVE</span>`;
+  else if (live) badge = `<span class="badge live"><span class="dot" aria-hidden="true">●</span> LIVE</span>`;
   else if (p.developing) badge = `<span class="badge">DEVELOPING…</span>`;
   const video = live && !p.tender
-    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata"></video>` : "";
+    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata" aria-label="${esc("Live imagining of " + (p.caption || "this photo"))}"></video>` : "";
+  // The album shows a small copy; the photo's own size, when known, holds the layout while it loads.
+  const dims = p.width > 0 && p.height > 0 ? ` width="${Number(p.width)}" height="${Number(p.height)}"` : "";
+  const name = [p.caption || "Photo with no caption", p.date,
+    p.tender ? "tender" : live ? "live" : p.developing ? "developing" : ""].filter(Boolean).join(", ");
   return `
-    <div class="print ${p.tender ? "tender" : ""}" data-print="${esc(p.id)}"
+    <div class="print ${p.tender ? "tender" : ""}" data-print="${esc(p.id)}" data-k="print:${esc(p.id)}"
+         role="button" tabindex="0" aria-label="${esc(name)}"
          style="transform:rotate(${rot}deg);margin-top:${mt}px">
       ${tape ? `<div class="tape" style="left:${tape.left};transform:translateX(-50%) rotate(${tape.rot}deg)">${esc(p.date)}</div>` : ""}
       <div class="paper">
-        <div class="frame"><img src="${esc(p.url)}" alt="${esc(p.caption || "photo")}" loading="lazy">${video}${badge}</div>
+        <div class="frame"><img src="${esc(p.thumb || p.url)}" alt="${esc(p.caption || "photo")}"${dims} loading="lazy" decoding="async">${video}${badge}</div>
         <div class="caption">${esc(p.caption)}</div>
       </div>
     </div>`;
@@ -310,11 +411,11 @@ function printCard(p, i) {
 async function openPrint(p) {
   if (p.tender) {
     const ok = await quietModal(`
-      <div class="modal-title">This one is marked tender.</div>
-      <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">Open it deliberately?</div>
+      <h2 class="hx modal-title">This one is marked tender.</h2>
+      <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">Open it deliberately?</div>
       <div style="display:flex;gap:12px">
-        <button class="keep-btn ready" data-val="open">Open</button>
-        <button class="secondary" data-val="">Not now</button>
+        <button type="button" class="keep-btn ready" data-val="open">Open</button>
+        <button type="button" class="secondary" data-val="" data-first>Not now</button>
       </div>`);
     if (ok !== "open") return;
   }
@@ -326,12 +427,11 @@ async function openPrint(p) {
   clearTimeout(toastTimer); state.toast = ""; renderToast();  // album toasts stay on the album
   state.faces = []; state.preflight = null;
   renderDirect(); runPreflight();
+  focusKey("top");  // a new screen: start at its header, so Tab reads it top to bottom
   api(`/api/photos/${p.id}/faces`).then(f => {
     if (!f.length || state.screen !== "direct" || state.photo?.id !== p.id) return;
     state.faces = f;
-    const a = document.activeElement, typing = a?.id === "scene", pos = typing ? a.selectionStart : 0;
-    renderDirect();
-    if (typing) { const ta = $("#scene"); ta.focus(); ta.setSelectionRange(pos, pos); }  // keep the caret
+    renderDirect();  // keeps focus and the caret
   }).catch(() => {});
   // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
   // the drawer; one still developing resumes polling so the drawer appears when done.
@@ -348,11 +448,16 @@ async function openPrint(p) {
 
 /* ================= Direct this Memory ================= */
 function faceCap() { return state.engine === "sketch" ? 2 : 99; }
-function fmtEta(secs) {
+// The honest ETA line. It says where the take is being made, and what the number is worth:
+// "observed" (takes like this one have finished here before) is stated plainly, "scaled"
+// (worked out from takes at other settings) and "guess" (nothing to go on yet) say so.
+function fmtEta(secs, basis, cloud) {
   if (secs == null) return "";
-  if (secs < 60) return "UNDER A MINUTE LEFT";
   const m = Math.round(secs / 60);
-  return m === 1 ? "ABOUT 1 MIN LEFT" : `ABOUT ${m} MIN LEFT`;
+  const about = secs < 45 ? "UNDER A MINUTE" : m <= 1 ? "ABOUT A MINUTE" : `ABOUT ${m} MINUTES`;
+  if (basis === "guess") return `${about} — A GUESS UNTIL THE FIRST ONE IS DONE`;
+  return `${about} ${cloud ? "IN THE CLOUD" : "ON YOUR MACHINE"}`
+    + (basis === "scaled" ? " — WORKED OUT FROM OTHER SETTINGS" : "");
 }
 function batchBody() {
   return {engine: state.engine, takes: state.takesN, size: state.size, seconds: state.seconds, photo_id: state.photo?.id};
@@ -365,21 +470,25 @@ async function runPreflight() {
     if (seq !== preflightSeq || state.screen !== "direct") return;
     state.preflight = r;
   } catch { if (seq === preflightSeq) state.preflight = null; }
-  const el = $("#preflight");
-  if (el) el.outerHTML = preflightHtml();
+  const el = $("#preflight"), f = state.preflight;  // updated in place: it is a live region
+  if (!el) return;
+  const text = f ? String(f.message ?? "") : PREFLIGHT_WAIT;
+  el.classList.toggle("warn", !!f && !f.ok);
+  if (el.textContent !== text) el.textContent = text;
 }
+const PREFLIGHT_WAIT = "Checking what this computer can manage…";
 function preflightHtml() {
   const f = state.preflight;
-  if (!f) return `<div id="preflight" class="preflight">Checking what this computer can manage…</div>`;
-  return `<div id="preflight" class="preflight ${f.ok ? "" : "warn"}">${esc(f.message)}</div>`;
+  return `<div id="preflight" class="preflight ${f && !f.ok ? "warn" : ""}" role="status" aria-live="polite">${esc(f ? f.message : PREFLIGHT_WAIT)}</div>`;
 }
 function renderDirect() {
   const p = state.photo, e = era();
   const stamp = state.era.toUpperCase() + (state.era === "90s camcorder" ? " · " + p.date : "");
-  $("#app").innerHTML = `
-    <header class="direct-header">
-      <span class="crumb" id="back">← THE SHOEBOX</span>
-      <div class="serif" style="font-size:var(--type-26)">Direct this memory</div>
+  document.title = "Reverie — Direct this memory" + (p.caption ? ": " + p.caption : "");
+  keepFocus(() => { $("#app").innerHTML = `
+    <header class="direct-header" tabindex="-1" data-k="top">
+      <button type="button" class="ctl crumb" id="back" data-k="back" aria-label="Back to the shoebox">← THE SHOEBOX</button>
+      <h1 class="hx serif" style="font-size:var(--type-26)">Direct this memory</h1>
       <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">${esc(p.caption)}</div>
     </header>
     <div class="direct-grid">
@@ -395,9 +504,10 @@ function renderDirect() {
         <div class="mono" style="margin-top:14px;font-size:var(--type-11);color:var(--muted);letter-spacing:.05em">
           tap a face to direct that person · the style preview updates with the era</div>
         <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
-          ${p.kept_clip ? `<span id="kept-recipe" style="cursor:pointer">HOW THIS WAS MADE</span>
-            <span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
-          <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
+          ${p.kept_clip ? `<button type="button" class="ctl" id="kept-recipe" data-k="kept-recipe">HOW THIS WAS MADE</button>
+            <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
+            <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
+          <button type="button" class="ctl" id="remove-photo" data-k="remove-photo">REMOVE FROM THE SHOEBOX</button>
         </div>
       </div>
       <div class="controls">
@@ -405,23 +515,24 @@ function renderDirect() {
         ${state.tapped.map(personCard).join("")}
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px">
-            <label class="label">What happens in the scene?</label>
-            <span class="mono" id="suggest" style="font-size:var(--type-10);color:var(--kraft);letter-spacing:.08em;cursor:pointer;white-space:nowrap">SUGGEST ONE</span>
+            <label class="label" for="scene">What happens in the scene?</label>
+            <button type="button" class="ctl mono" id="suggest" data-k="suggest" style="font-size:var(--type-10);color:var(--kraft);letter-spacing:.08em;white-space:nowrap">SUGGEST ONE</button>
           </div>
-          <textarea id="scene" placeholder="e.g. snow starts falling outside the window">${esc(state.scene)}</textarea>
+          <textarea id="scene" data-k="scene" placeholder="e.g. snow starts falling outside the window">${esc(state.scene)}</textarea>
         </div>
         <div>
-          <div class="sect">OCCASION PACK</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${Object.keys(OCCASIONS).map(o => `<span class="chip ${o === state.occasion ? "on" : ""}" data-occ="${esc(o)}">${esc(o)}</span>`).join("")}
+          <h2 class="hx sect" id="sect-occasion">OCCASION PACK</h2>
+          <div role="group" aria-labelledby="sect-occasion" style="display:flex;gap:8px;flex-wrap:wrap">
+            ${Object.keys(OCCASIONS).map(o => `<button type="button" class="ctl chip ${o === state.occasion ? "on" : ""}" data-occ="${esc(o)}" data-k="occ:${esc(o)}" aria-pressed="${o === state.occasion}" ${o === state.occasion ? `aria-describedby="occasion-note"` : ""}>${esc(o)}</button>`).join("")}
           </div>
-          <div style="font-size:var(--type-12);color:var(--muted);margin-top:8px;line-height:1.5">${esc(state.occasion ? OCCASIONS[state.occasion] : "")}</div>
+          <div id="occasion-note" style="font-size:var(--type-12);color:var(--muted);margin-top:8px;line-height:1.5">${esc(state.occasion ? OCCASIONS[state.occasion] : "")}</div>
         </div>
         <div>
-          <div class="sect">ERA</div>
-          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
+          <h2 class="hx sect" id="sect-era">ERA</h2>
+          <div role="group" aria-labelledby="sect-era" style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
             ${ERAS.map(er => `
-              <div class="era-card ${er.id === state.era ? "on" : ""}" data-era="${esc(er.id)}">
+              <div class="era-card ${er.id === state.era ? "on" : ""}" data-era="${esc(er.id)}" data-k="era:${esc(er.id)}"
+                   role="button" tabindex="0" aria-pressed="${er.id === state.era}">
                 <div class="swatch" style="background:${er.sw}"></div>
                 <div><div style="font-size:var(--type-13);font-weight:600">${esc(er.id)}</div>
                 <div class="mono" style="font-size:var(--type-10);color:var(--muted)">${esc(er.note)}</div></div>
@@ -429,10 +540,11 @@ function renderDirect() {
           </div>
         </div>
         <div>
-          <div class="sect">HOW TO IMAGINE IT</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <h2 class="hx sect" id="sect-engine">HOW TO IMAGINE IT</h2>
+          <div role="group" aria-labelledby="sect-engine" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             ${ENGINES.map(g => `
-              <div class="engine-card ${g.id === state.engine ? "on" : ""}" data-engine="${esc(g.id)}">
+              <div class="engine-card ${g.id === state.engine ? "on" : ""}" data-engine="${esc(g.id)}" data-k="engine:${esc(g.id)}"
+                   role="button" tabindex="0" aria-pressed="${g.id === state.engine}">
                 <div class="serif" style="font-size:var(--type-16);margin-bottom:4px">${esc(g.title)}</div>
                 <div style="font-size:var(--type-12-5);color:var(--text-dim);line-height:1.5;margin-bottom:8px">${esc(g.sub)}</div>
                 <div class="mono" style="font-size:var(--type-10);color:var(--muted);letter-spacing:.04em">${esc(g.meta)}</div>
@@ -440,27 +552,27 @@ function renderDirect() {
           </div>
         </div>
         <div>
-          <div class="sect">HOW MUCH TO MAKE</div>
+          <h2 class="hx sect">HOW MUCH TO MAKE</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${[1, 2, 3].map(n => `<span class="chip ${n === state.takesN ? "on" : ""}" data-takes="${n}">${n === 1 ? "1 take" : n + " takes"}</span>`).join("")}
-            ${state.engine === "sketch" ? LENGTHS.map(l => `<span class="chip ${l.id === state.seconds ? "on" : ""}" data-seconds="${l.id}">${esc(l.label)}</span>`).join("")
-              + SIZES.map(z => `<span class="chip ${z.id === state.size ? "on" : ""}" data-size="${z.id}">${esc(z.label)}</span>`).join("") : ""}
+            <span role="group" aria-label="Takes" style="display:contents">${[1, 2, 3].map(n => `<button type="button" class="ctl chip ${n === state.takesN ? "on" : ""}" data-takes="${n}" data-k="takes:${n}" aria-pressed="${n === state.takesN}">${n === 1 ? "1 take" : n + " takes"}</button>`).join("")}</span>
+            ${state.engine === "sketch" ? `<span role="group" aria-label="Length" style="display:contents">${LENGTHS.map(l => `<button type="button" class="ctl chip ${l.id === state.seconds ? "on" : ""}" data-seconds="${l.id}" data-k="seconds:${l.id}" aria-pressed="${l.id === state.seconds}">${esc(l.label)}</button>`).join("")}</span>
+              <span role="group" aria-label="Size" style="display:contents">${SIZES.map(z => `<button type="button" class="ctl chip ${z.id === state.size ? "on" : ""}" data-size="${z.id}" data-k="size:${z.id}" aria-pressed="${z.id === state.size}">${esc(z.label)}</button>`).join("")}</span>` : ""}
           </div>
         </div>
         ${preflightHtml()}
-        <button class="primary" id="imagine">Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
+        <button type="button" class="primary" id="imagine" data-k="imagine">Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
         <div class="foot-note">every result is an imagining of the moment — never recovered footage</div>
       </div>
     </div>
     <div id="drawer-mount"></div>`;
-  $("#back").addEventListener("click", async () => {
-    state.screen = "album"; state.drawerOpen = false;
-    await refreshPhotos().catch(() => {}); renderAlbum();
+    if (state.drawerOpen) renderDrawer(true);
   });
+  $("#back").addEventListener("click", () => backToAlbum());
   document.querySelectorAll(".face").forEach(el => el.addEventListener("click", () => tapFace(+el.dataset.idx)));
   document.querySelectorAll("[data-close-person]").forEach(el =>
     el.addEventListener("click", e => { e.stopPropagation();
-      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect(); }));
+      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect();
+      focusKey(`face:${el.dataset.closePerson}`); }));
   document.querySelectorAll("[data-dir-field]").forEach(el => el.addEventListener("input", () => {
     const idx = +el.dataset.person, d = state.directions[idx] || (state.directions[idx] = {action:"", line:""});
     d[el.dataset.dirField] = el.value;
@@ -485,7 +597,14 @@ function renderDirect() {
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
-  if (state.drawerOpen) renderDrawer();
+  $("#save-copy")?.addEventListener("click", saveCopy);
+}
+// Leaving Direct: the album opens with focus on the print that was being directed.
+async function backToAlbum() {
+  const id = state.photo?.id;
+  state.screen = "album"; state.drawerOpen = false;
+  await refreshPhotos().catch(() => {}); renderAlbum();
+  focusKey(`print:${id}`, "top");
 }
 async function suggestScene() {
   const btn = $("#suggest"); if (!btn || btn.dataset.busy) return;
@@ -500,14 +619,73 @@ async function suggestScene() {
   } catch (err) { showToast(err.message); }
   const b = $("#suggest"); if (b) { delete b.dataset.busy; b.textContent = "SUGGEST ANOTHER"; }
 }
+/* ---------- a labelled copy of the kept clip ---------- */
+// An imagining that leaves the album says what it is: inside the file always, and in a
+// small visible line unless that is turned off here (a GIF always carries it).
+const COPY_FAILED = "Reverie couldn't make that copy just now. Try again in a moment.";
+function copyName(header, fallback) {  // the name the server chose, from Content-Disposition
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header || ""), plain = /filename="([^"]*)"/i.exec(header || "");
+  try { if (star) return decodeURIComponent(star[1]); } catch {}
+  return plain?.[1] || fallback;
+}
+async function saveCopy() {
+  const p = state.photo, clip = p?.kept_clip;
+  if (!clip) return;
+  if (p.tender) {
+    const ok = await quietModal(`
+      <h2 class="hx modal-title">This one is marked tender.</h2>
+      <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">A copy can travel further than the shoebox does. Save one deliberately?</div>
+      <div style="display:flex;gap:12px">
+        <button type="button" class="keep-btn ready" data-val="go">Save a copy</button>
+        <button type="button" class="secondary" data-val="" data-first>Not now</button>
+      </div>`, false, {back: "save-copy"});
+    if (ok !== "go") return;
+  }
+  const asked = quietModal(`
+    <h2 class="hx modal-title">Save a copy</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:16px">The copy says it was imagined from a photograph. You can leave the visible line off; the file still says so inside.</div>
+    <div style="margin-bottom:8px"><button type="button" class="ctl chip on" id="copy-mark" aria-pressed="true" aria-describedby="copy-mark-note">Show “imagined from a photograph” in the corner</button></div>
+    <div id="copy-mark-note" style="font-size:var(--type-12);color:var(--muted);line-height:1.5;margin-bottom:18px">A GIF always shows the line. It has nowhere else to say it.</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button type="button" class="keep-btn ready" data-val="mp4">Video (MP4)</button>
+      <button type="button" class="secondary" data-val="gif">Looping GIF</button>
+      <button type="button" class="secondary" data-val="" data-first>Not now</button>
+    </div>`, false, {back: "save-copy"});
+  const markBtn = $("#copy-mark");
+  let mark = true;
+  markBtn.addEventListener("click", () => {
+    mark = !mark;
+    markBtn.classList.toggle("on", mark); markBtn.setAttribute("aria-pressed", String(mark));
+  });
+  const format = await asked;
+  if (format !== "mp4" && format !== "gif") return;
+  showToast("Making the copy…", true);
+  try {
+    const r = await fetch(`/api/clips/${encodeURIComponent(clip.id)}/export?format=${format}&mark=${mark || format === "gif" ? 1 : 0}`);
+    if (!r.ok) {
+      const detail = (await r.json().catch(() => ({}))).detail;
+      throw new Error(typeof detail === "string" && detail ? detail : COPY_FAILED);
+    }
+    // The file is handed to the browser as a download from this page: nothing is opened or left behind.
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+    a.href = url; a.download = copyName(r.headers.get("Content-Disposition"), `reverie-imagining.${format}`);
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    showToast(format === "gif" ? "The copy is ready. It shows that it was imagined from a photograph."
+      : mark ? "The copy is ready. It says, inside and in the corner, that it was imagined from a photograph."
+      : "The copy is ready. Inside, the file says it was imagined from a photograph.");
+  } catch (err) {
+    showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message || COPY_FAILED);
+  }
+}
 async function discardKept() {
   const p = state.photo;
   const ok = await quietModal(`
-    <div class="modal-title">Discard the live imagining?</div>
-    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">The print goes back to a still. The original photo stays.</div>
+    <h2 class="hx modal-title">Discard the live imagining?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">The print goes back to a still. The original photo stays.</div>
     <div style="display:flex;gap:12px">
-      <button class="keep-btn ready" data-val="discard">Discard</button>
-      <button class="secondary" data-val="">Keep it</button>
+      <button type="button" class="keep-btn ready" data-val="discard">Discard</button>
+      <button type="button" class="secondary" data-val="" data-first>Keep it</button>
     </div>`);
   if (ok !== "discard") return;
   try { await api(`/api/clips/${p.kept_clip.id}`, {method: "DELETE"}); }
@@ -515,17 +693,18 @@ async function discardKept() {
   await refreshPhotos().catch(() => {});
   state.photo = state.photos.find(x => x.id === p.id) || {...p, kept_clip: null};
   renderDirect();
+  focusKey("remove-photo");
   showToast("Discarded. The print is a still again.");
 }
 async function removePhoto() {
   const p = state.photo;
   const ok = await quietModal(`
-    <div class="modal-title">Remove this print?</div>
-    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+    <h2 class="hx modal-title">Remove this print?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
       Every imagining of it is discarded now. You'll be asked separately about the original photo.</div>
     <div style="display:flex;gap:12px">
-      <button class="keep-btn ready" data-val="remove">Remove</button>
-      <button class="secondary" data-val="">Keep it</button>
+      <button type="button" class="keep-btn ready" data-val="remove">Remove</button>
+      <button type="button" class="secondary" data-val="" data-first>Keep it</button>
     </div>`);
   if (ok !== "remove") return;
   let res;
@@ -538,13 +717,13 @@ async function removePhoto() {
   // Step two: the original is only deleted after a confirmation that says how many photos are lost.
   const n = Number(res.originals_pending), word = n === 1 ? "1 photo" : `${n} photos`;
   const purge = await quietModal(`
-    <div class="modal-title">Delete the original too?</div>
-    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+    <h2 class="hx modal-title">Delete the original too?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
       ${n === 1 ? "The original photo is still kept safe on this computer." : `${word} removed from the shoebox are still kept safe on this computer, including this one.`}
       Deleting ${n === 1 ? "it" : "them"} means <b>${word} will be lost for good</b>. There is no copy to bring back.</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <button class="secondary" data-val="purge">Delete ${word} forever</button>
-      <button class="keep-btn ready" data-val="">Keep the original safe</button>
+      <button type="button" class="secondary" data-val="purge">Delete ${word} forever</button>
+      <button type="button" class="keep-btn ready" data-val="" data-first>Keep the original safe</button>
     </div>`);
   if (purge !== "purge") return showToast("Removed from the shoebox. The original photo is kept safe.");
   try {
@@ -555,9 +734,10 @@ async function removePhoto() {
 }
 function faceBox(f, i) {
   const on = state.tapped.includes(i);
-  return `<div class="face ${on ? "on" : ""}" data-idx="${i}"
+  return `<button type="button" class="ctl face ${on ? "on" : ""}" data-idx="${i}" data-k="face:${i}"
+    aria-pressed="${on}" aria-label="${esc("Direct " + f.name)}"
     style="left:${Number(f.l)}%;top:${Number(f.t)}%;width:${Number(f.w)}%;height:${Number(f.h)}%">
-    <span class="face-chip">${esc(f.name)}</span></div>`;
+    <span class="face-chip">${esc(f.name)}</span></button>`;
 }
 function tapFace(i) {
   if (state.tapped.includes(i)) state.tapped = state.tapped.filter(x => x !== i);
@@ -571,16 +751,16 @@ function personCard(idx) {
   const d = state.directions[idx] || {action:"", line:""};
   const first = f.name.split(",")[0];
   return `
-    <div class="person-card">
+    <div class="person-card" role="group" aria-labelledby="person-${idx}">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <span class="serif" style="font-size:var(--type-17);color:var(--person-name)">${esc(f.name)}</span>
-        <span class="mono" style="font-size:var(--type-10);color:var(--muted);cursor:pointer" data-close-person="${idx}">CLEAR</span>
+        <span class="serif" id="person-${idx}" style="font-size:var(--type-17);color:var(--person-name)">${esc(f.name)}</span>
+        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-close-person="${idx}" data-k="clear:${idx}" aria-label="${esc("Clear " + f.name)}">CLEAR</button>
       </div>
-      <label class="label">What does ${esc(first)} do next?</label>
-      <textarea data-dir-field="action" data-person="${idx}"
+      <label class="label" for="action-${idx}">What does ${esc(first)} do next?</label>
+      <textarea id="action-${idx}" data-k="action:${idx}" data-dir-field="action" data-person="${idx}"
         placeholder="e.g. looks up and smiles at the camera">${esc(d.action)}</textarea>
-      <label class="label" style="margin-top:12px">What do they say? <span style="color:var(--faint)">(optional — spoken in their voice)</span></label>
-      <input type="text" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
+      <label class="label" for="line-${idx}" style="margin-top:12px">What do they say? <span style="color:var(--faint)">(optional — spoken in their voice)</span></label>
+      <input type="text" id="line-${idx}" data-k="line:${idx}" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
     </div>`;
 }
 
@@ -591,11 +771,11 @@ async function imagine(skipPreflight) {
     await runPreflight();
     if (state.preflight && !state.preflight.ok) {
       const go = await quietModal(`
-        <div class="modal-title">This may not work.</div>
-        <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.preflight.message)}</div>
+        <h2 class="hx modal-title">This may not work.</h2>
+        <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.preflight.message)}</div>
         <div style="display:flex;gap:12px">
-          <button class="keep-btn ready" data-val="">Change settings</button>
-          <button class="secondary" data-val="go">Try anyway</button>
+          <button type="button" class="keep-btn ready" data-val="" data-first>Change settings</button>
+          <button type="button" class="secondary" data-val="go">Try anyway</button>
         </div>`);
       if (go !== "go") return;
     }
@@ -615,14 +795,15 @@ async function imagine(skipPreflight) {
       }),
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
-  startBatch(res, state.preflight?.eta_seconds ?? null);
+  startBatch(res, state.preflight);
   return true;
 }
-function startBatch(res, eta) {
+function startBatch(res, expect) {  // expect: the pre-flight answer for this batch, if there is one
   state.batch = res.batch_id; state.batchPhoto = state.photo?.id; state.reconnect = false;
   state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
   state.developing = true; state.stage = 0; state.drawerOpen = false; state.stopping = false;
-  state.progress = {n: res.clip_ids.length, done: 0, current: null, eta};
+  state.progress = {n: res.clip_ids.length, done: 0, current: null, eta: expect?.eta_seconds ?? null,
+    basis: expect?.eta_basis ?? null, cloud: expect ? expect.settings?.backend === "fal" : state.engine === "restore"};
   renderDrawer(); renderDeveloping();
   clearInterval(pollTimer);
   pollTimer = setInterval(pollBatch, 2000);
@@ -660,25 +841,25 @@ function soundNote(sd) {
 async function showRecipe(t, what) {
   if (!t) return;
   const choice = await quietModal(`
-    <div style="font-family:var(--font-display);font-size:var(--type-18);margin-bottom:6px">How ${esc(what)} was made</div>
-    <div style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
+    <h2 class="hx modal-title" style="margin-bottom:6px">How ${esc(what)} was made</h2>
+    <div data-desc style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
       The same prompt, seed and settings make it again${t.recipe?.settings?.backend === "fal" ? " (cloud models may still vary a little)" : ""}.</div>
     <dl class="recipe">${recipeRows(t)}</dl>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <button class="keep-btn ready" data-val="exact">Regenerate with this exact prompt</button>
-      <button class="secondary" data-val="tweak">Tweak prompt</button>
-      <button class="secondary" data-val="">Close</button>
+      <button type="button" class="keep-btn ready" data-val="exact">Regenerate with this exact prompt</button>
+      <button type="button" class="secondary" data-val="tweak">Tweak prompt</button>
+      <button type="button" class="secondary" data-val="" data-first>Close</button>
     </div>`, true);
   if (choice === "exact") return regenerate(t, {});
   if (choice !== "tweak") return;
   const edited = await quietModal(`
-    <div class="modal-title">Tweak the prompt</div>
-    <div style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:12px">
+    <h2 class="hx modal-title">Tweak the prompt</h2>
+    <div data-desc style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:12px">
       This text goes to the model as written. The seed and settings stay the same, so only your change is different.</div>
     <textarea id="modal-input" style="min-height:160px;margin-bottom:16px">${esc(t.recipe?.prompt || "")}</textarea>
     <div style="display:flex;gap:12px">
-      <button class="keep-btn ready" data-val="__input__">Imagine with this prompt</button>
-      <button class="secondary" data-val="">Cancel</button>
+      <button type="button" class="keep-btn ready" data-val="__input__">Imagine with this prompt</button>
+      <button type="button" class="secondary" data-val="">Cancel</button>
     </div>`, true);
   if (edited === null || !edited.trim()) return;
   return regenerate(t, {prompt: edited});
@@ -697,7 +878,9 @@ function summarize(b) {
   const idx = t.findIndex(x => ACTIVE.includes(x.status));
   const queuedIdx = t.findIndex(x => x.status === "queued");
   const current = idx >= 0 ? idx : queuedIdx;
-  return {n: t.length, done, current, take: current >= 0 ? t[current] : null, eta: b.eta_seconds};
+  const take = current >= 0 ? t[current] : null;
+  return {n: t.length, done, current, take, eta: b.eta_seconds, basis: b.eta_basis ?? null,
+    cloud: (take || t[0])?.settings?.backend === "fal"};
 }
 function stageFor(sum) {
   const st = sum.take?.status;
@@ -731,12 +914,12 @@ async function pollBatch() {
       refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
       const many = state.failed.length > 1;
       const again = await quietModal(`
-        <div class="modal-title">${many ? "None of the takes developed." : "The take didn't develop."}</div>
-        <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.failed[0]?.error || "Something went wrong making this take. Try Imagine again.")}</div>
+        <h2 class="hx modal-title">${many ? "None of the takes developed." : "The take didn't develop."}</h2>
+        <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">${esc(state.failed[0]?.error || "Something went wrong making this take. Try Imagine again.")}</div>
         <div style="display:flex;gap:12px">
-          <button class="keep-btn ready" data-val="again">Imagine again</button>
-          <button class="secondary" data-val="">Close</button>
-        </div>`);
+          <button type="button" class="keep-btn ready" data-val="again">Imagine again</button>
+          <button type="button" class="secondary" data-val="" data-first>Close</button>
+        </div>`, false, {alert: true, back: "imagine"});
       if (again === "again" && state.screen === "direct") imagine();
       return;
     }
@@ -745,8 +928,14 @@ async function pollBatch() {
   }
 }
 function renderDeveloping() {
-  $("#dev")?.remove();
-  if (!state.developing) return;
+  let dev = $("#dev");
+  if (!state.developing) {
+    if (!dev) return;
+    const within = dev.contains(document.activeElement);
+    dev.remove(); syncInert();
+    if (within) focusKey("imagine", "top");
+    return;
+  }
   const p = state.photo;
   const bright = .35 + (state.stage / 3) * .65;
   const pr = state.progress || {n: 1, done: 0, current: null, eta: null};
@@ -757,82 +946,103 @@ function renderDeveloping() {
     pr.take ? STATE_LABEL[pr.take.status] + (pr.take.status === "generating" && pr.take.progress ? ` ${Math.round(pr.take.progress * 100)}%` : "") : "STARTING",
     state.stopping ? (pr.take?.stalled ? "STOPPING… IF NOTHING CHANGES, RESTART REVERIE" : "STOPPING…")
       : pr.take?.stalled ? "TAKING MUCH LONGER THAN USUAL — STOP IT, OR RESTART REVERIE IF IT STAYS STUCK"
-      : fmtEta(pr.eta),
+      : fmtEta(pr.eta, pr.basis, pr.cloud),
   ].filter(Boolean).join(" · ");
-  document.body.insertAdjacentHTML("beforeend", `
-    <div class="dev-scrim" id="dev">
-      <div class="dev-print"><div class="dev-photo" style="filter:sepia(.9) contrast(.6) brightness(${bright})">
+  if (!dev) {  // built once per batch; every poll after that only changes what differs
+    document.body.insertAdjacentHTML("beforeend", `
+    <div class="dev-scrim" id="dev" role="dialog" aria-modal="true" aria-label="Developing" aria-describedby="dev-stage-text">
+      <div class="dev-print"><div class="dev-photo">
         <img src="${esc(p.url)}" alt=""></div></div>
-      <div class="dev-bar"><div style="width:${Math.max(frac, .04) * 100}%"></div></div>
-      <div class="dev-stage"><span class="dot">●</span>&nbsp; ${esc(STAGES[state.stage])}</div>
-      <div class="dev-detail">${esc(detail)}<div class="dev-close"><span id="dev-close">CLOSE — IT KEEPS DEVELOPING</span><span id="dev-stop">STOP MAKING THIS</span></div></div>
+      <div class="dev-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+      <div class="dev-stage"><span class="dot" aria-hidden="true">●</span>&nbsp; <span id="dev-stage-text" aria-live="polite"></span></div>
+      <div class="dev-detail"><span id="dev-detail-text" aria-live="polite"></span><div class="dev-close"><button type="button" class="ctl" id="dev-close">CLOSE — IT KEEPS DEVELOPING</button><button type="button" class="ctl" id="dev-stop">STOP MAKING THIS</button></div></div>
     </div>`);
-  $("#dev-stop").addEventListener("click", async () => {
-    if (!state.batch || state.stopping) return;
-    state.stopping = true; renderDeveloping();
-    try { await api(`/api/batches/${state.batch}/cancel`, {method: "POST"}); pollBatch(); }
-    catch (err) { state.stopping = false; renderDeveloping(); showToast("Could not stop it: " + err.message); }
-  });
-  $("#dev-close").addEventListener("click", async () => {
-    state.developing = false; $("#dev")?.remove();
-    if (state.screen === "direct") {
-      state.screen = "album"; await refreshPhotos().catch(() => {}); renderAlbum();
-    }
-  });
+    dev = $("#dev");
+    $("#dev-stop").addEventListener("click", async () => {
+      if (!state.batch || state.stopping) return;
+      state.stopping = true; renderDeveloping();
+      try { await api(`/api/batches/${state.batch}/cancel`, {method: "POST"}); pollBatch(); }
+      catch (err) { state.stopping = false; renderDeveloping(); showToast("Could not stop it: " + err.message); }
+    });
+    $("#dev-close").addEventListener("click", closeDeveloping);
+    syncInert();
+    $("#dev-close").focus();
+  }
+  $(".dev-photo", dev).style.filter = `sepia(.9) contrast(.6) brightness(${bright})`;
+  $(".dev-bar > div", dev).style.width = `${Math.max(frac, .04) * 100}%`;
+  $(".dev-bar", dev).setAttribute("aria-valuenow", Math.round(frac * 100));
+  // live regions: text is only written when it changed, so a poll with no news says nothing
+  const say = (sel, text) => { const el = $(sel, dev); if (el.textContent !== text) el.textContent = text; };
+  say("#dev-stage-text", STAGES[state.stage]);
+  say("#dev-detail-text", detail);
 }
-function renderDrawer() {
+async function closeDeveloping() {
+  const id = state.photo?.id;
+  state.developing = false; renderDeveloping();
+  if (state.screen === "direct") {
+    state.screen = "album"; await refreshPhotos().catch(() => {}); renderAlbum();
+    focusKey(`print:${id}`, "top");
+  }
+}
+function closeDrawer() { state.drawerOpen = false; renderDrawer(); }
+function renderDrawer(quiet) {
   const mount = $("#drawer-mount"); if (!mount) return;
   const n = state.takes.length;
   const countWord = ["", "one imagining", "two imaginings", "three imaginings"][n] || `${n} imaginings`;
-  mount.innerHTML = state.drawerOpen ? `
-    <div class="drawer">
+  const wasOpen = !!$(".drawer", mount);
+  keepFocus(() => { mount.innerHTML = state.drawerOpen ? `
+    <div class="drawer" role="region" aria-labelledby="drawer-title" tabindex="-1" data-k="drawer">
       <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
         <div style="display:flex;align-items:baseline;gap:14px">
-          <span class="serif" style="font-size:var(--type-20)">The takes</span>
+          <h2 class="hx serif" id="drawer-title" style="font-size:var(--type-20)">The takes</h2>
           <span class="hand" style="font-size:var(--type-20);color:var(--kraft)">${countWord} of the moment</span>
         </div>
-        <span class="mono" style="font-size:var(--type-11);color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
+        <button type="button" class="ctl mono" style="font-size:var(--type-11);color:var(--muted)" id="close-drawer" data-k="close-drawer" aria-label="Close the takes">CLOSE</button>
       </div>
-      ${state.failed.length ? `<div class="take-failed"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
+      ${state.failed.length ? `<div class="take-failed" role="alert"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
       ${state.takes.some(t => t.recipe?.stepped_down_from) ? `<div class="take-failed">The graphics card ran out of memory, so ${state.takes.every(t => t.recipe?.stepped_down_from) ? "these takes were" : "some takes were"} made shorter or smaller than asked. DETAILS shows what each one used.</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
+            <button type="button" class="ctl take-choose" data-k="take:${esc(t.id)}" aria-pressed="${state.take === i}" aria-label="Take ${i + 1}" aria-describedby="take-pick-${i}"></button>
             <div class="take-frame">
               <span class="take-label">TAKE 0${i + 1}</span>
-              <span class="take-actions"><span data-recipe="${i}">DETAILS</span><span data-discard="${i}">DISCARD</span></span>
+              <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button><button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button></span>
               <img src="${esc(state.photo.url)}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
-              <video src="${esc(t.url)}" muted loop playsinline preload="metadata"></video>
+              <video src="${esc(t.url)}" muted loop playsinline preload="metadata" aria-label="Take ${i + 1} preview"></video>
             </div>
-            <div class="take-pick">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
+            <div class="take-pick" id="take-pick-${i}">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
           </div>`).join("")}
       </div>
       <div style="display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap">
-        <button class="keep-btn ${state.take === null ? "waiting" : "ready"}" id="keep">
+        <button type="button" class="keep-btn ${state.take === null ? "waiting" : "ready"}" id="keep" data-k="keep">
           ${state.take === null ? "Choose a take first" : "Keep this imagining"}</button>
-        <button class="secondary" id="reroll">Imagine again</button>
+        <button type="button" class="secondary" id="reroll" data-k="reroll">Imagine again</button>
         <span class="drawer-note">nothing is kept until one feels right · the original stays untouched</span>
       </div>
-    </div>` : "";
+    </div>` : ""; }, "imagine");
   if (!state.drawerOpen) return;
-  $("#close-drawer").addEventListener("click", () => { state.drawerOpen = false; renderDrawer(); });
+  // The drawer arrives on its own when the takes are ready: move focus to it, unless a
+  // dialog is in front or the render above already put focus back on one of its controls.
+  if (!quiet && !wasOpen && !modalStack.length && !mount.contains(document.activeElement)) $(".drawer", mount).focus();
+  $("#close-drawer").addEventListener("click", closeDrawer);
   mount.querySelectorAll("[data-recipe]").forEach(el => el.addEventListener("click", e => {
     e.stopPropagation();
-    const i = +el.dataset.recipe;
+    const i = +el.dataset.recipe, back = el.dataset.k;
     state.drawerOpen = false; renderDrawer();
     showRecipe(state.takes[i], `take 0${i + 1}`).then(() => {
-      if (!state.developing && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
+      if (!state.developing && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); focusKey(back); }
     });
   }));
   mount.querySelectorAll("[data-discard]").forEach(el => el.addEventListener("click", async e => {
     e.stopPropagation();
     const i = +el.dataset.discard, t = state.takes[i];
     const ok = await quietModal(`
-      <div class="modal-title">Discard take 0${i + 1}?</div>
-      <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">It leaves the shoebox for good. The photo stays.</div>
+      <h2 class="hx modal-title">Discard take 0${i + 1}?</h2>
+      <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">It leaves the shoebox for good. The photo stays.</div>
       <div style="display:flex;gap:12px">
-        <button class="keep-btn ready" data-val="discard">Discard</button>
-        <button class="secondary" data-val="">Keep it around</button>
+        <button type="button" class="keep-btn ready" data-val="discard">Discard</button>
+        <button type="button" class="secondary" data-val="" data-first>Keep it around</button>
       </div>`);
     if (ok !== "discard") return;
     try { await api(`/api/clips/${t.id}`, {method: "DELETE"}); }
@@ -841,6 +1051,8 @@ function renderDrawer() {
     state.take = state.take === i ? null : (state.take > i ? state.take - 1 : state.take);
     if (!state.takes.length) { state.drawerOpen = false; state.batch = null; }
     renderDrawer();
+    const next = state.takes[Math.min(i, state.takes.length - 1)];
+    focusKey(next ? `take:${next.id}` : "imagine");
     showToast("Discarded. The print is unchanged.");
   }));
   mount.querySelectorAll(".take").forEach(el => {
@@ -850,38 +1062,51 @@ function renderDrawer() {
       const v = $(`.take[data-take="${state.take}"] video`);
       if (v && hasSound(state.takes[state.take]) && !reducedMotion) { v.muted = false; v.loop = false; v.currentTime = 0; v.play().catch(() => {}); }
     });
-    const vid = $("video", el);
+    const vid = $("video", el), choose = $(".take-choose", el);
     if (vid && !reducedMotion) {
       el.addEventListener("mouseenter", () => vid.play().catch(() => {}));
       el.addEventListener("mouseleave", () => { vid.pause(); vid.currentTime = 0; });
+      // keyboard focus previews the take the way hovering does
+      choose.addEventListener("focus", () => { if (choose.matches(":focus-visible")) vid.play().catch(() => {}); });
+      choose.addEventListener("blur", () => { if (!el.matches(":hover")) { vid.pause(); vid.currentTime = 0; } });
+      if (choose.matches(":focus-visible")) vid.play().catch(() => {});   // focus was restored by the render above
     }
   });
   $("#keep").addEventListener("click", async () => {
     if (state.take === null) return;
     try { await api(`/api/clips/${state.takes[state.take].id}/keep`, {method: "POST"}); }
     catch (err) { return showToast("Could not keep: " + err.message); }
+    const id = state.photo?.id;
     state.drawerOpen = false; state.screen = "album";
     await refreshPhotos().catch(() => {});
     renderAlbum();
+    focusKey(`print:${id}`, "top");
     showToast("Kept. The print is live — the original stays untouched.");
   });
   $("#reroll").addEventListener("click", async () => {
     state.drawerOpen = false; renderDrawer();
-    if (!(await imagine()) && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
+    if (!(await imagine()) && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); focusKey("reroll"); }
   });
 }
 
-/* ================= upload ================= */
-$("#file-input").addEventListener("change", async e => {
-  const file = e.target.files[0]; e.target.value = "";
-  if (!file) return;
+/* ================= adding photos ================= */
+const CANT_REACH = "Check that Reverie is still running, then try again.";
+const BULK_FILES = 20, BULK_BYTES = 80 * 2 ** 20;   // per request, so no single request is huge
+const photosWord = n => n === 1 ? "1 photo" : `${n} photos`;
+// One photo keeps the caption card and the single-photo route; several go together.
+function addPhotos(files, unusable = []) {
+  if (state.adding) return showToast("Still adding the last photos. Give it a moment.");
+  if (files.length === 1 && !unusable.length) return addOne(files[0]);
+  if (files.length || unusable.length) return addMany(files, unusable);
+}
+async function addOne(file) {
   const caption = await quietModal(`
-    <div class="modal-title">A caption for this one?</div>
+    <h2 class="hx modal-title">A caption for this one?</h2>
     <input type="text" id="modal-input" placeholder="e.g. the year of the train set" style="margin-bottom:18px">
     <div style="display:flex;gap:12px">
-      <button class="keep-btn ready" data-val="__input__">Add to the shoebox</button>
-      <button class="secondary" data-val="">Skip</button>
-    </div>`);
+      <button type="button" class="keep-btn ready" data-val="__input__">Add to the shoebox</button>
+      <button type="button" class="secondary" data-val="">Skip</button>
+    </div>`, false, {back: "add-photo"});
   if (caption === null) return;
   const fd = new FormData();
   fd.append("file", file);
@@ -892,6 +1117,112 @@ $("#file-input").addEventListener("change", async e => {
     showToast(err.message && err.message !== "Failed to fetch" ? err.message
       : "The photo couldn't be added. Check that Reverie is still running, then try again.");
   }
+}
+function chunkPhotos(files) {
+  const chunks = [];
+  let chunk = [], bytes = 0;
+  for (const f of files) {
+    if (chunk.length && (chunk.length >= BULK_FILES || bytes + f.size > BULK_BYTES)) { chunks.push(chunk); chunk = []; bytes = 0; }
+    chunk.push(f); bytes += f.size;
+  }
+  if (chunk.length) chunks.push(chunk);
+  return chunks;
+}
+async function addMany(files, unusable) {
+  const n = files.length;
+  let caption = "";
+  if (n) {
+    caption = await quietModal(`
+      <h2 class="hx modal-title">Add ${photosWord(n)} to the shoebox?</h2>
+      <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:12px">A caption is optional. It goes on every one of them.</div>
+      <input type="text" id="modal-input" maxlength="300" placeholder="e.g. the summer at the lake" style="margin-bottom:18px">
+      <div style="display:flex;gap:12px">
+        <button type="button" class="keep-btn ready" data-val="__input__">Add to the shoebox</button>
+        <button type="button" class="secondary" data-val="__cancel__">Not now</button>
+      </div>`, false, {back: "add-photo"});
+    if (caption === null) return;
+  }
+  state.adding = true;
+  let added = 0, already = 0, sent = 0, stopped = "";
+  const skipped = [...unusable];
+  // Progress is said on the album only; another screen is left alone until the summary.
+  const say = () => { if (n && state.screen === "album") showToast(`Adding ${photosWord(n)}… ${added} so far`, true); };
+  say();
+  try {
+    for (const chunk of chunkPhotos(files)) {
+      const fd = new FormData();
+      for (const f of chunk) fd.append("files", f, f.name);
+      fd.append("caption", caption.trim());
+      let res;
+      try { res = await api("/api/photos/bulk", {method: "POST", body: fd}); }
+      catch (err) {   // what was added stays; the rest was never taken in
+        stopped = err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message;
+        break;
+      }
+      sent += chunk.length;
+      added += res.added.length; already += res.duplicates.length; skipped.push(...res.skipped);
+      if (res.added.length) {
+        await refreshPhotos().catch(() => {});
+        if (state.screen === "album") renderAlbum();
+      }
+      say();
+    }
+  } finally { state.adding = false; }
+  const unsent = n - sent;
+  const summary = [
+    added ? `Added ${photosWord(added)}.` : "No photos were added.",
+    already ? `${already} ${already === 1 ? "was" : "were"} already in the shoebox.` : "",
+    skipped.length ? `${skipped.length} couldn't be used.` : "",
+    unsent ? `${unsent} ${unsent === 1 ? "was" : "were"} not sent. ${stopped}` : "",
+  ].filter(Boolean).join(" ");
+  showToast(summary);
+  if (!skipped.length) return;
+  // File names are whatever the files were called: shown as text, never as markup.
+  await quietModal(`
+    <h2 class="hx modal-title">${skipped.length === 1 ? "One couldn't be used" : `${skipped.length} couldn't be used`}</h2>
+    <div data-desc style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">${esc(summary)}</div>
+    <ul class="unused">${skipped.map(k => `
+      <li><div class="mono">${esc(k.filename || "a file with no name")}</div><div>${esc(k.reason)}</div></li>`).join("")}</ul>
+    <div style="display:flex;gap:12px">
+      <button type="button" class="secondary" data-val="" ${skipped.length <= 6 ? "data-first" : ""}>Close</button>
+    </div>`, true, {back: "add-photo"});
+}
+$("#file-input").addEventListener("change", e => {
+  const files = [...e.target.files]; e.target.value = "";
+  addPhotos(files);
+});
+
+/* ---------- photos dropped onto the album ---------- */
+// Same path as the add-photo tab, which is the only thing that changes while files are held
+// over the page. A file dropped anywhere else in Reverie is ignored rather than opened.
+const dragsFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+const canDrop = () => state.screen === "album" && !modalStack.length && !$("#dev");
+function setDragging(on) {
+  if (state.dragging === on) return;
+  state.dragging = on;
+  $("#add-photo")?.classList.toggle("drop", on);
+}
+document.addEventListener("dragover", e => {
+  if (!dragsFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = canDrop() ? "copy" : "none";
+  setDragging(canDrop());
+});
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) setDragging(false); });  // left the window
+document.addEventListener("dragend", () => setDragging(false));
+document.addEventListener("drop", e => {
+  if (!dragsFiles(e)) return;
+  e.preventDefault();
+  setDragging(false);
+  if (!canDrop()) return;
+  const files = [], folders = [];
+  for (const item of e.dataTransfer.items || []) {
+    if (item.kind !== "file") continue;
+    const entry = item.webkitGetAsEntry?.(), file = item.getAsFile();
+    if (entry?.isDirectory) folders.push({filename: entry.name, reason: "That's a folder. Open it and add the photos inside."});
+    else if (file) files.push(file);
+  }
+  addPhotos(files, folders);
 });
 
 /* ================= boot ================= */
@@ -900,7 +1231,8 @@ $("#file-input").addEventListener("change", async e => {
   renderAlbum();
   setInterval(async () => {  // quiet refresh keeps DEVELOPING badges honest
     if (state.screen === "album" && !state.developing) {
-      try { await refreshPhotos(); renderAlbum(); } catch {}
+      const before = JSON.stringify(state.photos);
+      try { await refreshPhotos(); if (JSON.stringify(state.photos) !== before) renderAlbum(); } catch {}
     }
   }, 15000);
 })();

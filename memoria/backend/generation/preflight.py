@@ -52,18 +52,39 @@ def _takes(n: int) -> str:
     return "1 take" if n == 1 else f"{n} takes"
 
 
+def _expect(total_time: str, basis: str | None, load_seconds: float) -> str:
+    """The sentence about time, saying how far it can be trusted."""
+    text = f"Expect {total_time} in all"
+    if load_seconds:
+        text += ", including loading the model, which happens only once"
+    if basis == "scaled":
+        text += (". That is worked out from" if load_seconds else ", going by") + " takes made at other settings"
+    text += "."
+    if basis == "guess":
+        text += " That is a guess until the first take is done."
+    return text
+
+
 def check(settings: dict, takes: int, per_take_seconds: float,
-          observed_peak_gb: float | None = None, gpu: tuple[float, float] | None = ...) -> dict:
-    """Plain-language verdict for a batch. gpu=... means probe the real GPU."""
-    total_time = _minutes(per_take_seconds * takes)
+          observed_peak_gb: float | None = None, gpu: tuple[float, float] | None = ...,
+          *, total_seconds: float | None = None, basis: str | None = None,
+          load_seconds: float = 0.0) -> dict:
+    """Plain-language verdict for a batch. gpu=... means probe the real GPU.
+
+    total_seconds is the whole batch when the caller has worked it out (it may include the
+    model load, load_seconds); basis says what the time is drawn from: "observed", "scaled"
+    or "guess" (see app._take_estimate). Left out, the time is stated plainly."""
+    total_time = _minutes(per_take_seconds * takes if total_seconds is None else total_seconds)
+    expect = _expect(total_time, basis, load_seconds)
     if settings["backend"] == "fal":
         if not os.getenv("FAL_KEY"):
             return {"ok": False, "need_gb": None, "have_gb": None,
                     "message": "Restore needs a fal.ai account key and none is set up. "
                                "Add FAL_KEY to backend/.env and restart Reverie, or choose Sketch."}
         return {"ok": True, "need_gb": None, "have_gb": None,
-                "message": f"{_takes(takes)} in the cloud, {total_time} in all. "
-                           "No graphics memory is needed on this computer."}
+                "message": f"{_takes(takes)} in the cloud, {total_time} in all"
+                           + (" (a guess until the first one is done). " if basis == "guess" else ". ")
+                           + "No graphics memory is needed on this computer."}
 
     need = estimate_gb(settings, observed_peak_gb)
     if gpu is ...:
@@ -85,7 +106,7 @@ def check(settings: dict, takes: int, per_take_seconds: float,
         return {"ok": True, "need_gb": need, "have_gb": have,
                 "message": head + " That is more than the card has, but it has worked on this "
                                   "computer before by borrowing system memory, which is slower. "
-                                  f"Expect {total_time} in all."}
+                                  + expect}
     if need > total:
         return {"ok": False, "need_gb": need, "have_gb": have,
                 "message": head + " That's more than this card has. Pick a 3-second clip "
@@ -95,4 +116,4 @@ def check(settings: dict, takes: int, per_take_seconds: float,
                 "message": head + " It will probably run out. Close other apps that use the "
                                   "graphics card, or pick a 3-second clip or the small size."}
     return {"ok": True, "need_gb": need, "have_gb": have,
-            "message": head + f" Expect {total_time} in all."}
+            "message": head + " " + expect}

@@ -5,6 +5,7 @@ Then open http://localhost:8000
 """
 import io
 import os
+import re
 import sqlite3
 import threading
 import queue
@@ -14,7 +15,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -26,9 +28,11 @@ DATA = Path(os.getenv("MEMORIA_DATA") or ROOT / "data")
 PHOTOS_DIR = DATA / "photos"        # legacy uploads (pre content-addressing); read only
 ORIGINALS_DIR = DATA / "originals"  # immutable, content-addressed uploads
 CLIPS_DIR = DATA / "clips"          # the outputs tree: every take and era re-encode
+EXPORTS_DIR = CLIPS_DIR / "exports"  # labelled copies made for downloading; safe to delete
+THUMBS_DIR = DATA / "thumbs"        # small album copies of the originals; safe to delete
 VOICES_DIR = DATA / "voices"        # consented voice samples; never served over HTTP
 DB_PATH = DATA / "memoria.db"
-for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR, VOICES_DIR):
+for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR, THUMBS_DIR, VOICES_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 from backend.originals import OriginalsStore  # noqa: E402
@@ -46,18 +50,76 @@ ALLOWED_HOSTS = [h.strip() for h in os.getenv("MEMORIA_ALLOWED_HOSTS", "localhos
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
+FRONTEND = ROOT / "frontend"
+FONTS_DIR = FRONTEND / "fonts"
+
+# The page needs nothing from outside this server, and the policy says so: a browser that
+# is shown this header will not load or contact anything else, whatever ends up in the page.
+# - script-src lists the sha256 of the page's own inline <script> and nothing more, so no
+#   other script runs: not an injected one, not an inline onclick="" attribute.
+# - style-src needs 'unsafe-inline' because the page sets style="" attributes throughout
+#   (print rotation, era filters, face boxes). Styles can't run code, and with img-src,
+#   font-src and connect-src held to this server they can't send anything out either.
+# - blob: and data: cover the empty favicon and any locally made preview.
+CSP_TEMPLATE = ("default-src 'none'; script-src {scripts}; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; "
+                "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+# FastAPI's own /docs and /redoc pages load their script from a CDN and so can't run under
+# the policy. They are a developer's tool with no album content in them; they keep the
+# other headers.
+CSP_EXEMPT = ("/docs", "/redoc")
+_page_cache: dict = {}
+
+
+def _script_hashes(html: bytes) -> list[str]:
+    """CSP hash sources for every inline <script> in the page, hashed as a browser does:
+    the bytes between the tags, with line endings as the HTML parser leaves them."""
+    import base64
+    import hashlib
+    import re
+    out = []
+    for m in re.finditer(rb"<script(?![^>]*\ssrc\s*=)[^>]*>(.*?)</script\s*>", html, re.S | re.I):
+        body = m.group(1).replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        out.append("'sha256-" + base64.b64encode(hashlib.sha256(body).digest()).decode() + "'")
+    return out
+
+
+def _page() -> tuple[bytes, str]:
+    """index.html and the policy that matches it. Read again whenever the file changes (it
+    is edited while the server runs in development); the bytes served are always the bytes
+    that were hashed, so the two can't disagree."""
+    path = FRONTEND / "index.html"
+    st = path.stat()
+    stamp = (str(path), st.st_mtime_ns, st.st_size)
+    if _page_cache.get("stamp") != stamp:
+        html = path.read_bytes()
+        scripts = " ".join(_script_hashes(html)) or "'none'"
+        _page_cache.update(stamp=stamp, html=html, csp=CSP_TEMPLATE.format(scripts=scripts))
+    return _page_cache["html"], _page_cache["csp"]
+
+
 @app.middleware("http")
 async def same_origin_writes(request: Request, call_next):
-    """Refuse changes sent by other web pages; tell browsers not to guess file types."""
+    """Refuse changes sent by other web pages; tell browsers not to guess file types, not
+    to say where a link was followed from, and to load nothing the page doesn't use."""
+    response = None
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
         if origin is not None:
             from urllib.parse import urlparse
             if urlparse(origin).netloc != request.headers.get("host", ""):
-                return JSONResponse({"detail": "This request came from another site, so Reverie ignored it."},
-                                    status_code=403)
-    response = await call_next(request)
+                response = JSONResponse({"detail": "This request came from another site, so Reverie ignored it."},
+                                        status_code=403)
+    if response is None:
+        response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    path = request.url.path
+    if not any(path == p or path.startswith(p + "/") for p in CSP_EXEMPT):
+        try:
+            response.headers["Content-Security-Policy"] = _page()[1]
+        except OSError:  # the page file is missing: allow nothing at all
+            response.headers["Content-Security-Policy"] = CSP_TEMPLATE.format(scripts="'none'")
     return response
 
 # ---------------------------------------------------------------- database
@@ -115,6 +177,12 @@ def init_db():
         for col, ddl in [("sha256", "TEXT"), ("original", "TEXT"), ("removed_at", "REAL")]:
             if col not in photo_cols:
                 conn.execute(f"ALTER TABLE photos ADD COLUMN {col} {ddl}")
+        # read from the photo itself: when it was taken and its upright size. meta_checked
+        # records that the file has been looked at, so startup never reads it twice.
+        for col, ddl in [("taken_at", "REAL"), ("width", "INTEGER"), ("height", "INTEGER"),
+                         ("meta_checked", "INTEGER DEFAULT 0")]:
+            if col not in photo_cols:
+                conn.execute(f"ALTER TABLE photos ADD COLUMN {col} {ddl}")
         clip_cols = cols("clips")
         for col, ddl in [("era", "TEXT"), ("occasion", "TEXT"), ("scene", "TEXT"),
                          ("directions", "TEXT"), ("batch_id", "TEXT"),
@@ -123,6 +191,9 @@ def init_db():
                          ("progress", "REAL"), ("started_at", "REAL"), ("finished_at", "REAL"),
                          ("error_detail", "TEXT"), ("peak_vram_gb", "REAL"),
                          ("settings", "TEXT"), ("last_progress_at", "REAL"),
+                         # seconds spent in each job state, so model loading is never
+                         # mistaken for generation: {"stages": {...}, "stage", "stage_at"}
+                         ("timings", "TEXT"),
                          # the take's recipe: exactly what the model received
                          ("final_prompt", "TEXT"), ("negative_prompt", "TEXT"),
                          ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
@@ -148,19 +219,113 @@ def adopt_legacy_photos():
         rows = conn.execute("SELECT id, filename FROM photos WHERE original IS NULL").fetchall()
         for r in rows:
             legacy = PHOTOS_DIR / r["filename"]
-            if not legacy.is_file():
-                continue
-            sha, rel = originals.put(legacy.read_bytes(), legacy.suffix.lower())
+            try:
+                if not legacy.is_file():
+                    continue
+                sha, rel = originals.put(legacy.read_bytes(), legacy.suffix.lower())
+            except (OSError, RuntimeError):
+                continue  # unreadable today: the album still starts, and the next start tries again
             conn.execute("UPDATE photos SET sha256=?, original=? WHERE id=?", (sha, rel, r["id"]))
 
 
 adopt_legacy_photos()
 
+# ------------------------------------------------- what a photo says about itself
+HEIF_EXTS = {".heic", ".heif"}
+
+
+def _heif_ready() -> bool:
+    """HEIC photos can be read only when pillow_heif is installed. Looked up when needed."""
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+        return True
+    except Exception:
+        return False
+
+
+def _parse_exif_date(value) -> float | None:
+    """An EXIF date ("1998:12:25 09:30:00", the camera's local time) as epoch seconds.
+    None for anything that is not a believable date: blank, zeros, garbage, the future."""
+    import re
+    from datetime import datetime
+    if isinstance(value, bytes):
+        value = value.decode("latin-1", "replace")
+    if not isinstance(value, str):
+        return None
+    m = re.match(r"\s*(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2})\D(\d{1,2})(?:\D(\d{1,2}))?)?(?!\d)", value)
+    if not m:
+        return None
+    y, mo, d, h, mi, sec = (int(g) if g else 0 for g in m.groups())
+    try:
+        if y < 1826:  # before the first photograph
+            return None
+        ts = datetime(y, mo, d, h, mi, sec).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+    return ts if ts <= time.time() + 86400 else None
+
+
+def _photo_meta(source, ext: str = "") -> tuple[float | None, int | None, int | None]:
+    """(taken_at, width, height) read from a photo's header: when the camera says it was
+    taken, and its size as it is meant to be seen. Each is None when it can't be told."""
+    from PIL import Image
+    if ext in HEIF_EXTS:
+        _heif_ready()
+    try:
+        with Image.open(source) as im:
+            w, h = im.size
+            try:
+                exif = im.getexif()
+                if exif.get(0x0112) in (5, 6, 7, 8):  # rotated a quarter turn
+                    w, h = h, w
+            except Exception:
+                return None, w, h
+            try:
+                sub = exif.get_ifd(0x8769)
+            except Exception:
+                sub = {}
+            # DateTimeOriginal, then DateTimeDigitized, then the plain DateTime
+            for raw in (sub.get(0x9003), sub.get(0x9004), exif.get(0x0132)):
+                taken = _parse_exif_date(raw)
+                if taken is not None:
+                    return taken, w, h
+            return None, w, h
+    except Exception:
+        return None, None, None
+
+
+def backfill_photo_meta():
+    """Once per photo: read its taken date and size. meta_checked is set whatever the file
+    says, so each file is opened on one start only. A photo whose file is missing is left
+    for a later start (that costs one stat)."""
+    with db() as conn:
+        rows = conn.execute("SELECT id, original FROM photos"
+                            " WHERE COALESCE(meta_checked, 0)=0 AND original IS NOT NULL").fetchall()
+        for r in rows:
+            try:
+                path = originals.path(r["original"])
+                if not path.is_file():
+                    continue
+                taken, w, h = _photo_meta(path, path.suffix.lower())
+            except Exception:
+                continue
+            conn.execute("UPDATE photos SET taken_at=COALESCE(taken_at, ?), width=?, height=?,"
+                         " meta_checked=1 WHERE id=?", (taken, w, h, r["id"]))
+
+
+backfill_photo_meta()
+
 # Job states, in order. A take is one job.
 ACTIVE = ("loading_model", "generating", "encoding", "adding_sound")
 PENDING = ("queued",) + ACTIVE
-# Seconds per take before any take has finished on this machine (the UI's honest ETAs).
+# Seconds per take before any take has finished on this machine (the UI's honest ETAs),
+# not counting the model load, which only the first local take after a start pays.
 DEFAULT_TAKE_SECONDS = {"local": 240.0, "fal": 60.0}
+DEFAULT_LOAD_SECONDS = 60.0
+TAKE_WINDOW = 5          # an estimate is the median of this many recent takes
+MIN_TAKE_SECONDS = 5.0   # a take that is still to come never counts for less than this
+ETA_BASES = ("observed", "scaled", "guess")  # from most to least sure
 
 # Jobs left queued or in progress by a previous process died with it — requeue the
 # queued ones after the worker starts; mark the interrupted ones as failed.
@@ -180,7 +345,8 @@ with db() as _conn:
 for _cid in _interrupted:
     for _name in (f"{_cid}.mp4", f"{_cid}.part.mp4", f"{_cid}.part.mp4.sound.mp4"):
         (CLIPS_DIR / _name).unlink(missing_ok=True)
-for _stray in [*CLIPS_DIR.glob("*.part.mp4"), *CLIPS_DIR.glob("*.sound.mp4"), *CLIPS_DIR.glob("tmp*.mp4")]:
+for _stray in [*CLIPS_DIR.glob("*.part.mp4"), *CLIPS_DIR.glob("*.sound.mp4"), *CLIPS_DIR.glob("tmp*.mp4"),
+               *THUMBS_DIR.glob("*/*.part"), *EXPORTS_DIR.glob("*.part")]:
     _stray.unlink(missing_ok=True)
 
 # ------------------------------------------------------------- job queue
@@ -242,7 +408,13 @@ def _voice_samples() -> dict:
 def _clip_files(clip_id: str, filename: str | None = None) -> list[Path]:
     """Every file a take may have left in the outputs tree, finished or not."""
     names = {f"{clip_id}.mp4", f"{clip_id}.part.mp4", f"{clip_id}.part.mp4.sound.mp4"} | ({filename} if filename else set())
-    return [originals.guard_derivative(CLIPS_DIR / n) for n in names]
+    copies = EXPORTS_DIR.glob(f"{_export_stem(clip_id)}-*")  # downloads made from it go with it
+    return [originals.guard_derivative(f) for f in [*(CLIPS_DIR / n for n in names), *copies]]
+
+
+def _export_stem(clip_id: str) -> str:
+    """The start of every export file made from this clip (letters and digits only)."""
+    return re.sub(r"[^A-Za-z0-9]", "", clip_id)[:40] or "clip"
 
 
 def run_job(clip_id: str):
@@ -265,13 +437,32 @@ def run_job(clip_id: str):
     final = originals.guard_derivative(CLIPS_DIR / f"{clip_id}.mp4")
     part = originals.guard_derivative(CLIPS_DIR / f"{clip_id}.part.mp4")
 
+    # How long each state lasted, so the time spent loading the model is known apart from
+    # the time spent making the take (see _take_estimate).
+    timing = {"stage": "generating", "at": now, "stages": {}}
+
+    def enter_stage(stage, restart=False):
+        t = time.time()
+        if stage != timing["stage"] or restart:
+            spent = timing["stages"].get(timing["stage"], 0.0) + max(t - timing["at"], 0.0)
+            timing["stages"][timing["stage"]] = round(spent, 3)
+            timing["stage"], timing["at"] = stage, t
+
+    def timings_json(final=False):
+        if final:
+            enter_stage(timing["stage"], restart=True)  # close the state the take ended in
+            return json.dumps({"stages": timing["stages"]})
+        return json.dumps({"stages": timing["stages"], "stage": timing["stage"],
+                           "stage_at": timing["at"]})
+
     def set_stage(stage, progress=None):
         if clip_id in _cancel_requested:
             raise video_gen.Cancelled()
+        enter_stage(stage)
         try:  # progress is best-effort: a missed update must not cost a finished take
             with db() as conn:
-                conn.execute("UPDATE clips SET status=?, progress=?, last_progress_at=? WHERE id=?",
-                             (stage, progress, time.time(), clip_id))
+                conn.execute("UPDATE clips SET status=?, progress=?, last_progress_at=?, timings=?"
+                             " WHERE id=?", (stage, progress, time.time(), timings_json(), clip_id))
         except sqlite3.Error:
             pass
 
@@ -309,8 +500,9 @@ def run_job(clip_id: str):
                     k: settings.get(k) for k in ("size", "seconds", "width", "height", "num_frames")}
                 settings = {**lighter, "stepped_down_from": asked}
                 part.unlink(missing_ok=True)
-                _write("UPDATE clips SET settings=?, progress=NULL, last_progress_at=? WHERE id=?",
-                       (json.dumps(settings), time.time(), clip_id))
+                enter_stage("generating", restart=True)  # the lighter attempt is timed from here
+                _write("UPDATE clips SET settings=?, progress=NULL, last_progress_at=?, timings=?"
+                       " WHERE id=?", (json.dumps(settings), time.time(), timings_json(), clip_id))
         if row["era"]:
             from backend.generation import style
             set_stage("encoding")
@@ -336,9 +528,9 @@ def run_job(clip_id: str):
         landed = _write(
             "UPDATE clips SET status='done', filename=?, error=NULL, error_detail=NULL,"
             " progress=1, finished_at=?, peak_vram_gb=?, seed=COALESCE(seed, ?),"
-            " settings=COALESCE(?, settings) WHERE id=?",
+            " settings=COALESCE(?, settings), timings=? WHERE id=?",
             (final.name, time.time(), report.get("peak_vram_gb"), report.get("seed"),
-             json.dumps(settings) if settings is not None else None, clip_id),
+             json.dumps(settings) if settings is not None else None, timings_json(final=True), clip_id),
         )
         if not landed:  # the take was removed while it was being made
             final.unlink(missing_ok=True)
@@ -346,8 +538,8 @@ def run_job(clip_id: str):
         for f in (part, final):
             f.unlink(missing_ok=True)
         _write("UPDATE clips SET status='cancelled', error=NULL, error_detail=NULL, progress=NULL,"
-               " finished_at=?, peak_vram_gb=? WHERE id=?",
-               (time.time(), report.get("peak_vram_gb"), clip_id))
+               " finished_at=?, peak_vram_gb=?, timings=? WHERE id=?",
+               (time.time(), report.get("peak_vram_gb"), timings_json(final=True), clip_id))
     except Exception as exc:  # every failure becomes a sentence the UI can show
         for f in (part, final):
             try:
@@ -356,10 +548,10 @@ def run_job(clip_id: str):
                 pass
         _write(
             "UPDATE clips SET status='failed', error=?, error_detail=?, finished_at=?,"
-            " peak_vram_gb=? WHERE id=?",
+            " peak_vram_gb=?, timings=? WHERE id=?",
             (errors.friendly(exc, settings or {"backend": backend}),
              f"{type(exc).__name__}: {exc}"[:2000], time.time(),
-             report.get("peak_vram_gb"), clip_id),
+             report.get("peak_vram_gb"), timings_json(final=True), clip_id),
         )
     finally:
         _cancel_requested.discard(clip_id)
@@ -395,27 +587,249 @@ def _photo_url(p) -> str:
     return f"/media/originals/{p['original']}" if p["original"] else f"/media/photos/{p['filename']}"
 
 
+# Thumbnails: a small upright JPEG of each photo for the album grid, named from the
+# original's hash so identical photos share one. They are derivatives: made at upload,
+# or the first time the album is listed, and never the source for a take.
+THUMB_SIDE = 640
+THUMB_QUALITY = 85
+THUMB_BUDGET_SECONDS = 2.0  # per album listing; photos past it show their original this once
+_thumb_failed: set[str] = set()  # hashes whose thumbnail could not be made by this process
+
+
+def _thumb_rel(sha: str) -> str:
+    return f"{sha[:2]}/{sha}.jpg"
+
+
+def _thumb_path(sha) -> Path | None:
+    """Where the thumbnail for an original with this hash lives, or None for a bad hash."""
+    if not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef"):
+        return None
+    return originals.guard_derivative(THUMBS_DIR / _thumb_rel(sha))
+
+
+def _write_thumb(source, sha: str, ext: str = "") -> bool:
+    """Make the thumbnail from a photo (a path or a readable file). The source is only
+    read. Written to a temp file and renamed, so a half-made one is never served."""
+    import tempfile
+    from PIL import Image, ImageOps
+    target = _thumb_path(sha)
+    if target is None:
+        return False
+    if ext in HEIF_EXTS:
+        _heif_ready()
+    tmp = None
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with Image.open(source) as im:
+            im.draft("RGB", (THUMB_SIDE, THUMB_SIDE))  # lets a big JPEG decode small
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+            if im.mode not in ("RGB", "RGBA", "L", "LA", "P"):
+                im = im.convert("RGB")
+            rgba = im.convert("RGBA")
+        # A new image carries nothing over: no EXIF, no GPS, no colour profile.
+        out = Image.new("RGB", rgba.size, (255, 255, 255))
+        out.paste(rgba, mask=rgba.getchannel("A"))
+        fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".part")
+        with os.fdopen(fd, "wb") as f:
+            out.save(f, format="JPEG", quality=THUMB_QUALITY, optimize=True)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, target)
+        return True
+    except Exception:
+        if tmp:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+        return False
+
+
+def _ensure_thumb(sha: str, original: str) -> bool:
+    """Make a missing thumbnail from the stored original. Under the originals lock, so
+    one can never be written for a photo that is being purged."""
+    target = _thumb_path(sha)
+    if target is None:
+        return False
+    with _originals_lock:
+        if target.is_file():
+            return True
+        try:
+            source = originals.path(original)
+        except PermissionError:
+            source = None
+        ok = bool(source and source.is_file()
+                  and _write_thumb(source, sha, source.suffix.lower()))
+        if not ok:
+            _thumb_failed.add(sha)
+        return ok
+
+
+def _thumb_url(p, deadline: float | None = None) -> str:
+    """The photo's thumbnail, made now if need be; its original when there can't be one."""
+    sha, target = p["sha256"], _thumb_path(p["sha256"])
+    if target is not None and p["original"]:
+        if target.is_file() or (sha not in _thumb_failed
+                                and (deadline is None or time.monotonic() < deadline)
+                                and _ensure_thumb(sha, p["original"])):
+            return f"/media/thumbs/{_thumb_rel(sha)}"
+    return _photo_url(p)
+
+
+def _date_label(p) -> str:
+    """The tape label: month and year the photo was taken, else when it was added."""
+    for ts in (p["taken_at"], p["created_at"]):
+        if ts is None:
+            continue
+        try:
+            return time.strftime("%b '%y", time.localtime(ts)).upper()
+        except (OverflowError, OSError, ValueError):
+            continue
+    return ""
+
+
 if not os.getenv("MEMORIA_NO_WORKER"):  # tests drive run_job() directly
     threading.Thread(target=worker_loop, daemon=True).start()
     for _cid in _orphaned:
         job_queue.put(_cid)
 
 
-def _take_seconds(conn, backend: str) -> float:
-    """Observed seconds per take on this machine (mean of the last 10), else a default."""
+# ---------------------------------------------------------- how long it will take
+# An estimate is only as good as what it is drawn from, so every one says which it is:
+#   observed — the median of recent finished takes with this backend and these settings
+#   scaled   — no take at these settings yet: the nearest settings that have been made,
+#              scaled by the amount of work (latent tokens x steps)
+#   guess    — nothing to go on: DEFAULT_TAKE_SECONDS
+# Takes that were made lighter after running out of memory, and takes that failed or were
+# stopped, are never learned from. Loading the model is timed apart from making the take
+# (clips.timings) and is added only for the take that will actually pay it.
+
+def _timings(row) -> dict:
+    """What a take recorded about its own states: {"stages": {state: seconds}} plus, while
+    it is being made, "stage" and "stage_at". Empty for rows from before this was kept."""
+    import json
+    try:
+        value = json.loads(row["timings"]) if row["timings"] else None
+    except (IndexError, KeyError, TypeError, ValueError):
+        return {}
+    if not isinstance(value, dict) or not isinstance(value.get("stages", {}), dict):
+        return {}
+    return value
+
+
+def _stage_seconds(timings: dict, stage: str) -> float:
+    value = (timings.get("stages") or {}).get(stage)
+    return float(value) if isinstance(value, (int, float)) and value > 0 else 0.0
+
+
+def _take_key(settings: dict | None) -> tuple | None:
+    """What makes two takes cost the same: the model, and how much it is asked to make."""
+    if not settings:
+        return None
+    try:
+        if settings.get("backend") == "fal":
+            return ("fal", settings.get("model"), int(settings.get("seconds") or 5))
+        return ("local", settings.get("model"), int(settings["width"]) * int(settings["height"]),
+                int(settings["num_frames"]), int(settings["num_inference_steps"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _take_work(settings: dict) -> float | None:
+    """A number that grows with how long a take should take: latent tokens x steps for a
+    local take (the same count the VRAM estimate uses), clip seconds for a cloud one."""
+    from backend.generation import preflight
+    try:
+        if settings.get("backend") == "fal":
+            work = float(settings.get("seconds") or 5)
+        else:
+            work = float(preflight.latent_tokens(settings) * int(settings["num_inference_steps"]))
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
+        return None
+    return work if work > 0 else None
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def _observed_takes(conn, backend: str) -> list[tuple]:
+    """(settings key, settings, seconds) for finished takes worth learning from, newest
+    first. Seconds leave out the model load."""
     rows = conn.execute(
-        "SELECT finished_at - started_at AS secs FROM clips WHERE status='done'"
+        "SELECT started_at, finished_at, settings, timings FROM clips WHERE status='done'"
         " AND COALESCE(backend, ?)=? AND finished_at > started_at"
-        " ORDER BY finished_at DESC LIMIT 10",
+        " ORDER BY finished_at DESC LIMIT 200",
         (os.getenv("VIDEO_BACKEND", "local"), backend),
     ).fetchall()
-    secs = [r["secs"] for r in rows if r["secs"] and r["secs"] > 0]
-    return sum(secs) / len(secs) if secs else DEFAULT_TAKE_SECONDS.get(backend, 240.0)
+    out = []
+    for r in rows:
+        settings = _settings(r)
+        if settings and settings.get("stepped_down_from"):
+            continue  # it ran out of memory first: neither the time nor the settings are typical
+        secs = r["finished_at"] - r["started_at"] - _stage_seconds(_timings(r), "loading_model")
+        if secs > 0:
+            out.append((_take_key(settings), settings, secs))
+    return out
 
 
-def _eta_seconds(conn, c) -> float | None:
-    """Seconds until this take is done: what's left of the take in progress ahead of it,
-    plus a full observed take for each queued one ahead, plus itself."""
+def _take_estimate(conn, backend: str, settings: dict | None = None) -> tuple[float, str]:
+    """(seconds, basis) for one take with these settings, model already loaded."""
+    import math
+    observed = _observed_takes(conn, backend)
+    key = _take_key(settings)
+    # A take with no readable settings (an old row) is compared with everything on its backend.
+    same = [secs for k, _s, secs in observed if key is None or k == key]
+    if same:
+        return _median(same[:TAKE_WINDOW]), "observed"
+    work = _take_work(settings) if key is not None else None
+    if work:
+        groups: dict = {}
+        for k, s, secs in observed:
+            if k is None or k[:2] != key[:2]:  # another model's pace says nothing about this one
+                continue
+            other = _take_work(s)
+            if other:
+                groups.setdefault(k, (other, []))[1].append(secs)
+        if groups:
+            other, times = min(groups.values(), key=lambda g: abs(math.log(g[0] / work)))
+            return _median(times[:TAKE_WINDOW]) * work / other, "scaled"
+    return DEFAULT_TAKE_SECONDS.get(backend, 240.0), "guess"
+
+
+def _take_seconds(conn, backend: str) -> float:
+    """Seconds per take with this backend whatever its settings: the median of the most
+    recent finished takes, else a default."""
+    return _take_estimate(conn, backend)[0]
+
+
+def _load_estimate(conn) -> tuple[float, str]:
+    """(seconds, basis) for loading the local model, from the takes that had to."""
+    rows = conn.execute(
+        "SELECT timings FROM clips WHERE status='done' AND timings IS NOT NULL"
+        " ORDER BY finished_at DESC LIMIT 200").fetchall()
+    loads = [secs for secs in (_stage_seconds(_timings(r), "loading_model") for r in rows) if secs > 0]
+    if loads:
+        return _median(loads[:TAKE_WINDOW]), "observed"
+    return DEFAULT_LOAD_SECONDS, "guess"
+
+
+def _model_cold() -> bool:
+    """True when the next local take has to load the model before it can start."""
+    try:
+        from backend.generation import video
+        return not video.pipeline_loaded()
+    except Exception:
+        return False
+
+
+def _eta(conn, c) -> dict | None:
+    """When this take will be done: {"seconds", "basis", "load_seconds"}, or None once it
+    has ended. Seconds are what's left of the take in progress ahead of it, a full take for
+    each queued one ahead, and itself; load_seconds is the part of that spent loading the
+    model. The basis is the least sure of the estimates that went into it."""
     if c["status"] not in PENDING:
         return None
     default_backend = os.getenv("VIDEO_BACKEND", "local")
@@ -425,18 +839,51 @@ def _eta_seconds(conn, c) -> float | None:
         " AND (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at",
         (*PENDING, c["created_at"], c["created_at"], c["id"]),
     ).fetchall()
-    total = 0.0
-    for r in list(ahead) + [c]:
-        per = _take_seconds(conn, r["backend"] or default_backend)
+    line = list(ahead) + [c]
+    # Only the first local take in line can be the one that loads the model.
+    first_local = next((r["id"] for r in line if (r["backend"] or default_backend) == "local"), None)
+    cold = first_local is not None and _model_cold()
+    total, load_total, basis = 0.0, 0.0, "observed"
+    for r in line:
+        per, how = _take_estimate(conn, r["backend"] or default_backend, _settings(r))
+        load = 0.0
         if r["status"] in ACTIVE and r["started_at"]:
-            left = per - (now - r["started_at"])
-            if r["status"] == "generating" and r["progress"]:
-                # extrapolate from this take's own pace once it's moving
-                left = (now - r["started_at"]) * (1 - r["progress"]) / r["progress"]
-            total += max(left, 5.0)
+            timings = _timings(r)
+            stage_at = timings.get("stage_at") if timings.get("stage") == r["status"] else None
+            stage_at = stage_at if isinstance(stage_at, (int, float)) else r["started_at"]
+            if r["status"] == "loading_model":
+                # nothing of the take itself is made yet; the load is whatever is left of it
+                load = max(_load_estimate(conn)[0] - (now - stage_at), MIN_TAKE_SECONDS)
+                left = per
+            elif r["status"] == "generating" and r["progress"]:
+                # count down at this take's own pace once it reports one
+                left = (now - stage_at) * (1 - r["progress"]) / r["progress"]
+                how = "observed"
+            else:
+                left = per - (now - r["started_at"] - _stage_seconds(timings, "loading_model"))
         else:
-            total += per
-    return round(total)
+            left = per
+            if cold and r["id"] == first_local:
+                load = _load_estimate(conn)[0]
+        total += max(left, MIN_TAKE_SECONDS) + load
+        load_total += load
+        basis = max(basis, how, key=ETA_BASES.index)
+    return {"seconds": round(total), "basis": basis, "load_seconds": round(load_total)}
+
+
+def _eta_seconds(conn, c) -> float | None:
+    eta = _eta(conn, c)
+    return eta["seconds"] if eta else None
+
+
+def _eta_json(conn, c) -> dict:
+    """The three ETA fields every take and job carries. All None once it has ended."""
+    eta = _eta(conn, c) if conn is not None else None
+    return {"eta_seconds": eta["seconds"] if eta else None,
+            # "observed", "scaled" or "guess": how much the number deserves to be believed
+            "eta_basis": eta["basis"] if eta else None,
+            # seconds of eta_seconds that are the model loading (only the first take pays it)
+            "eta_load_seconds": eta["load_seconds"] if eta else None}
 
 # ------------------------------------------------------------------ API
 
@@ -530,7 +977,7 @@ def _clip_json(c, conn=None) -> dict:
         "id": c["id"],
         "status": c["status"],
         "progress": c["progress"],
-        "eta_seconds": _eta_seconds(conn, c) if conn is not None else None,
+        **_eta_json(conn, c),
         "stalled": _stalled(c),
         "error": c["error"],
         "settings": _settings(c),
@@ -551,6 +998,7 @@ def list_photos():
             "SELECT * FROM photos WHERE removed_at IS NULL ORDER BY created_at DESC"
         ).fetchall()
         out = []
+        deadline = time.monotonic() + THUMB_BUDGET_SECONDS
         for p in photos:
             clips = conn.execute(
                 "SELECT * FROM clips WHERE photo_id=? ORDER BY created_at DESC",
@@ -559,14 +1007,18 @@ def list_photos():
             kept = next((c for c in clips if c["kept"] and c["status"] == "done"), None)
             developing = any(c["status"] in PENDING for c in clips)
             latest = clips[0] if clips else None
-            date_label = time.strftime("%b '%y", time.localtime(p["created_at"])).upper()
             out.append(
                 {
                     "id": p["id"],
                     "url": _photo_url(p),
+                    "thumb": _thumb_url(p, deadline),
+                    "width": p["width"],
+                    "height": p["height"],
                     "caption": p["caption"],
                     "tender": bool(p["tender"]),
-                    "date": date_label,
+                    "date": _date_label(p),
+                    "taken_at": p["taken_at"],
+                    "date_known": p["taken_at"] is not None,
                     "kept_clip": _clip_json(kept) if kept else None,
                     "developing": developing,
                     "occasion": (kept or latest)["occasion"] if (kept or latest) else None,
@@ -578,21 +1030,27 @@ def list_photos():
 
 
 NOT_A_PHOTO = "That file isn't a photo Reverie can use. Choose a JPG, PNG or WebP."
+NO_HEIC = ("Reverie can't open HEIC photos on this computer. "
+           "Save the photo as a JPG first, then add that.")
+NOT_SAVED = "Reverie couldn't save that photo just now. Check the disk has room, then try again."
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_UPLOAD_BYTES = int(float(os.getenv("MEMORIA_MAX_UPLOAD_MB", "50")) * 2**20)
 MAX_PIXELS = 60_000_000
 MAX_CAPTION = 300
+MAX_BULK_FILES = 200
 
 
-def _check_photo(data: bytes):
+def _check_photo(data: bytes, ext: str = ".jpg"):
     """Only store what really is a photo: the bytes become an immutable original."""
     from PIL import Image
+    allowed = ("HEIF",) if ext in HEIF_EXTS else ("JPEG", "PNG", "WEBP")
     try:
         with Image.open(io.BytesIO(data)) as im:
             fmt, (w, h) = im.format, im.size
             im.verify()
     except Exception:
         raise HTTPException(400, NOT_A_PHOTO)
-    if fmt not in ("JPEG", "PNG", "WEBP"):
+    if fmt not in allowed:
         raise HTTPException(400, NOT_A_PHOTO)
     if w * h > MAX_PIXELS:
         raise HTTPException(400, "That photo has more detail than Reverie can handle. "
@@ -605,13 +1063,23 @@ def _check_photo(data: bytes):
                                  "Try another copy of it.")
 
 
-@app.post("/api/photos")
-async def upload_photo(file: UploadFile = File(...), caption: str = ""):
-    ext = Path(file.filename or "photo.jpg").suffix.lower() or ".jpg"
-    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+def _photo_ext(filename: str | None) -> str:
+    """The extension a photo will be stored under, or a 400 saying why it can't be."""
+    ext = Path(filename or "photo.jpg").suffix.lower() or ".jpg"
+    if ext in HEIF_EXTS:
+        if not _heif_ready():
+            raise HTTPException(400, NO_HEIC)
+    elif ext not in PHOTO_EXTS:
         raise HTTPException(400, NOT_A_PHOTO)
+    return ext
+
+
+def _check_caption(caption: str):
     if len(caption) > MAX_CAPTION:
         raise HTTPException(400, f"That caption is too long. Keep it under {MAX_CAPTION} characters.")
+
+
+async def _read_capped(file: UploadFile) -> bytes:
     chunks, size = [], 0
     while chunk := await file.read(1 << 20):  # never hold more than the cap in memory
         size += len(chunk)
@@ -619,18 +1087,98 @@ async def upload_photo(file: UploadFile = File(...), caption: str = ""):
             raise HTTPException(413, f"That photo is too big for Reverie (over "
                                      f"{MAX_UPLOAD_BYTES // 2**20} MB). Save a smaller copy and add that.")
         chunks.append(chunk)
-    data = b"".join(chunks)
-    _check_photo(data)
+    return b"".join(chunks)
+
+
+def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = False) -> dict:
+    """Check the bytes, store them as an immutable original, add the photo and make its
+    thumbnail. With skip_duplicate, bytes already in the album are reported, not added."""
+    import hashlib
+    _check_photo(data, ext)
+    taken_at, width, height = _photo_meta(io.BytesIO(data), ext)
     photo_id = uuid.uuid4().hex[:12]
     with _originals_lock:
+        if skip_duplicate:
+            with db() as conn:
+                same = conn.execute(
+                    "SELECT id FROM photos WHERE sha256=? AND removed_at IS NULL"
+                    " ORDER BY created_at LIMIT 1", (hashlib.sha256(data).hexdigest(),)).fetchone()
+            if same:
+                return {"duplicate_of": same["id"]}
         sha, rel = originals.put(data, ext)  # immutable from here on
         with db() as conn:
             conn.execute(
-                "INSERT INTO photos (id, filename, caption, created_at, sha256, original)"
-                " VALUES (?,?,?,?,?,?)",
-                (photo_id, Path(rel).name, caption, time.time(), sha, rel),
+                "INSERT INTO photos (id, filename, caption, created_at, sha256, original,"
+                " taken_at, width, height, meta_checked) VALUES (?,?,?,?,?,?,?,?,?,1)",
+                (photo_id, Path(rel).name, caption, time.time(), sha, rel, taken_at, width, height),
             )
-    return {"id": photo_id, "url": f"/media/originals/{rel}", "sha256": sha}
+        target = _thumb_path(sha)
+        made = bool(target) and (target.is_file() or _write_thumb(io.BytesIO(data), sha, ext))
+    url = f"/media/originals/{rel}"
+    return {"id": photo_id, "url": url, "sha256": sha,
+            "thumb": f"/media/thumbs/{_thumb_rel(sha)}" if made else url}
+
+
+@app.post("/api/photos")
+async def upload_photo(file: UploadFile = File(...), caption: str = ""):
+    ext = _photo_ext(file.filename)
+    _check_caption(caption)
+    data = await _read_capped(file)
+    stored = await run_in_threadpool(_store_photo, data, ext, caption)
+    return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"]}
+
+
+@app.post("/api/photos/bulk")
+async def upload_photos(request: Request):
+    """Add several photos at once: multipart field `files` (repeated), optional `caption`
+    shared by all of them. Each file gets the same checks as a single upload; one bad file
+    is skipped with a reason and never costs the rest. A photo already in the album is
+    reported as a duplicate and not added again."""
+    too_many = HTTPException(400, f"That's more photos than Reverie can take in one go. "
+                                  f"Add up to {MAX_BULK_FILES} at a time.")
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_BULK_FILES * MAX_UPLOAD_BYTES + 2**20:
+        raise too_many
+    try:
+        form = await request.form(max_files=MAX_BULK_FILES + 1, max_fields=20)
+    except Exception as exc:  # Starlette reports the file limit, and a body it can't parse, this way
+        if "Too many files" in str(getattr(exc, "message", "") or getattr(exc, "detail", "")):
+            raise too_many
+        raise HTTPException(400, "No photos arrived. Choose the photos and try again.")
+    try:
+        caption = form.get("caption") or request.query_params.get("caption") or ""
+        caption = caption if isinstance(caption, str) else ""
+        _check_caption(caption)
+        files = form.getlist("files")
+        if not files:
+            raise HTTPException(400, "No photos arrived. Choose the photos and try again.")
+        if len(files) > MAX_BULK_FILES:
+            raise too_many
+        added, skipped, duplicates = [], [], []
+        for f in files:  # one at a time: only one photo's bytes are ever held in memory
+            name = "" if isinstance(f, str) else Path((f.filename or "").replace("\\", "/")).name[:200]
+            try:
+                if isinstance(f, str):
+                    raise HTTPException(400, NOT_A_PHOTO)
+                ext = _photo_ext(f.filename)
+                data = await _read_capped(f)
+                stored = await run_in_threadpool(_store_photo, data, ext, caption, True)
+                del data
+            except HTTPException as exc:
+                skipped.append({"filename": name, "reason": str(exc.detail)})
+            except Exception:
+                skipped.append({"filename": name, "reason": NOT_SAVED})
+            else:
+                if "duplicate_of" in stored:
+                    duplicates.append({"filename": name, "photo_id": stored["duplicate_of"]})
+                else:
+                    added.append({**stored, "filename": name})
+            finally:
+                if not isinstance(f, str):
+                    await f.close()  # frees this file's spooled copy before the next one
+    finally:
+        await form.close()
+    return {"added": added, "skipped": skipped, "duplicates": duplicates}
 
 
 @app.post("/api/photos/{photo_id}/animate")
@@ -740,8 +1288,11 @@ def batch_status(batch_id: str):
         if not rows:
             raise HTTPException(404, "batch not found")
         takes = [_clip_json(r, conn) for r in rows]
-    etas = [t["eta_seconds"] for t in takes if t["eta_seconds"] is not None]
-    return {"batch_id": batch_id, "takes": takes, "eta_seconds": max(etas) if etas else None}
+    # The batch is done when its last pending take is: that take's estimate is the batch's.
+    last = max((t for t in takes if t["eta_seconds"] is not None),
+               key=lambda t: t["eta_seconds"], default=None)
+    return {"batch_id": batch_id, "takes": takes,
+            **{k: last[k] if last else None for k in ("eta_seconds", "eta_basis", "eta_load_seconds")}}
 
 
 def _cancel(conn, rows) -> dict:
@@ -796,7 +1347,17 @@ def preflight_check(req: PreflightRequest):
     settings = _batch_settings(req.photo_id, backend, req.size, req.seconds)
     takes = max(1, min(3, req.takes))
     with db() as conn:
-        per_take = _take_seconds(conn, backend)
+        # The same estimate the takes will show once queued: this batch's own takes, plus
+        # the model load when this batch would be the one to pay it.
+        per_take, basis = _take_estimate(conn, backend, settings)
+        per_take = max(per_take, MIN_TAKE_SECONDS)
+        load = 0.0
+        if backend == "local" and _model_cold() and not conn.execute(
+                f"SELECT 1 FROM clips WHERE status IN ({','.join('?' * len(PENDING))})"
+                " AND COALESCE(backend, ?)='local' LIMIT 1",
+                (*PENDING, os.getenv("VIDEO_BACKEND", "local"))).fetchone():
+            load = _load_estimate(conn)[0]
+        total = per_take * takes + load
         observed = None
         if backend == "local":
             r = conn.execute(
@@ -807,9 +1368,10 @@ def preflight_check(req: PreflightRequest):
                 (settings["width"] * settings["height"], settings["num_frames"]),
             ).fetchone()
             observed = r["peak"] if r else None
-    result = preflight.check(settings, takes, per_take, observed_peak_gb=observed)
+    result = preflight.check(settings, takes, per_take, observed_peak_gb=observed,
+                             total_seconds=total, basis=basis, load_seconds=load)
     return {**result, "takes": takes, "settings": settings,
-            "eta_seconds": round(per_take * takes)}
+            "eta_seconds": round(total), "eta_basis": basis, "eta_load_seconds": round(load)}
 
 
 @app.post("/api/clips/{clip_id}/keep")
@@ -823,6 +1385,106 @@ def keep_clip(clip_id: str):
         conn.execute("UPDATE clips SET kept=0 WHERE photo_id=?", (row["photo_id"],))
         conn.execute("UPDATE clips SET kept=1 WHERE id=?", (clip_id,))
     return {"ok": True}
+
+
+# ------------------------------------------------------- a labelled copy to keep
+# An imagining that leaves the album says what it is (see generation/export.py). Copies are
+# made on demand into data/clips/exports/ (written to a temp file, then renamed) and kept
+# for a day so asking again is instant; older ones are swept whenever a copy is asked for,
+# and a clip's copies are removed with the clip. The stored clip is only ever read.
+EXPORT_KEEP_SECONDS = 24 * 3600.0
+_export_locks: dict[str, threading.Lock] = {}
+_export_locks_guard = threading.Lock()
+
+
+def _sweep_exports(now: float | None = None):
+    now = time.time() if now is None else now
+    for f in EXPORTS_DIR.glob("*"):
+        try:
+            if f.is_file() and now - f.stat().st_mtime > EXPORT_KEEP_SECONDS:
+                f.unlink()
+        except OSError:
+            pass
+
+
+@app.get("/api/clips/{clip_id}/export")
+def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
+    """Download a finished clip as an MP4 or a looping GIF that says it is AI-generated:
+    in its metadata always, and in a small visible line unless mark=0 (a GIF always has it)."""
+    import hashlib
+    import subprocess
+    import tempfile
+    from backend.generation import export
+
+    fmt = format.strip().lower()
+    if fmt not in export.FORMATS:
+        raise HTTPException(400, "A copy can be an MP4 video or a GIF. Choose one of those.")
+    if mark.strip().lower() not in ("1", "0", "true", "false"):
+        raise HTTPException(400, "Say mark=1 to show the line “imagined from a photograph” "
+                                 "on the copy, or mark=0 to leave it off.")
+    marked = fmt == "gif" or mark.strip().lower() in ("1", "true")
+    with db() as conn:
+        c = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        p = conn.execute("SELECT caption FROM photos WHERE id=? AND removed_at IS NULL",
+                         (c["photo_id"],)).fetchone() if c else None
+    if not c or not p:
+        raise HTTPException(404, "That clip isn't in the shoebox any more, so there is nothing to copy.")
+    if c["status"] != "done" or not c["filename"]:
+        raise HTTPException(409, "This take isn't finished, so there is nothing to save a copy of yet.")
+    source = CLIPS_DIR / Path(c["filename"]).name
+    try:
+        stat = source.stat()
+    except OSError:
+        raise HTTPException(404, "This clip's file is missing from this computer, so a copy can't be made.")
+    caption = (p["caption"] or "").strip()
+    try:
+        made_on = time.strftime("%Y-%m-%d", time.localtime(c["finished_at"] or c["created_at"]))
+    except (TypeError, ValueError, OverflowError, OSError):
+        made_on = ""
+    media_type, ext = export.FORMATS[fmt]
+    # The name carries everything the copy depends on, so a stale one is never served.
+    digest = hashlib.sha256(repr((c["id"], stat.st_mtime_ns, stat.st_size, fmt, marked, caption, made_on,
+                                  export.label(made_on), export.MARK_TEXT)).encode()).hexdigest()[:20]
+    target = originals.guard_derivative(EXPORTS_DIR / f"{_export_stem(clip_id)}-{digest}{ext}")
+    with _export_locks_guard:
+        lock = _export_locks.setdefault(target.name, threading.Lock())
+    try:
+        with lock:  # two requests for the same copy: the second waits and is given the first's
+            _sweep_exports()
+            if target.is_file():
+                try:
+                    os.utime(target)  # in use: keep it another day
+                except OSError:
+                    pass
+            else:
+                tmp = None
+                try:
+                    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+                    fd, tmp = tempfile.mkstemp(dir=EXPORTS_DIR, suffix=".part")
+                    os.close(fd)
+                    if fmt == "gif":
+                        export.export_gif(str(source), tmp, made_on=made_on)
+                    else:
+                        export.export_mp4(str(source), tmp, title=caption or "An imagining made with Reverie",
+                                          made_on=made_on, mark=marked)
+                    os.chmod(tmp, 0o644)
+                    os.replace(tmp, target)
+                except export.Unavailable:
+                    raise HTTPException(503, "Reverie can't make copies on this computer yet (ffmpeg is missing).")
+                except (subprocess.SubprocessError, OSError, RuntimeError, ValueError):
+                    raise HTTPException(500, "Reverie couldn't make that copy just now. Try again in a moment.")
+                finally:
+                    if tmp and os.path.exists(tmp):
+                        try:
+                            os.unlink(tmp)
+                        except OSError:
+                            pass
+    finally:
+        with _export_locks_guard:
+            _export_locks.pop(target.name, None)
+    return FileResponse(target, media_type=media_type,
+                        headers={"Content-Disposition": export.content_disposition(caption, ext),
+                                 "Cache-Control": "no-store"})
 
 
 class SuggestRequest(BaseModel):
@@ -928,12 +1590,12 @@ def job_status(clip_id: str):
         row = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
         if not row:
             raise HTTPException(404, "job not found")
-        eta = _eta_seconds(conn, row)
+        eta = _eta_json(conn, row)
     return {
         "id": row["id"],
         "status": row["status"],
         "progress": row["progress"],
-        "eta_seconds": eta,
+        **eta,
         "stalled": _stalled(row),
         "error": row["error"],
         "url": f"/media/clips/{row['filename']}" if row["filename"] else None,
@@ -1008,7 +1670,7 @@ def purge_originals(req: PurgeRequest):
     ids = sorted(set(req.photo_ids))
     if not ids:
         raise HTTPException(400, "No photos were chosen, so nothing was deleted.")
-    doomed, legacy = [], []
+    doomed, legacy, thumbs = [], [], []
     with _originals_lock:  # an upload of the same bytes must not land between check and delete
         with db() as conn:
             rows = conn.execute(
@@ -1030,6 +1692,11 @@ def purge_originals(req: PurgeRequest):
                 if r["filename"] and not conn.execute(
                         "SELECT 1 FROM photos WHERE filename=?", (r["filename"],)).fetchone():
                     legacy.append(PHOTOS_DIR / Path(r["filename"]).name)
+                # the thumbnail is shared by every photo with the same bytes
+                thumb = _thumb_path(r["sha256"])
+                if thumb is not None and thumb not in thumbs and not conn.execute(
+                        "SELECT 1 FROM photos WHERE sha256=?", (r["sha256"],)).fetchone():
+                    thumbs.append(thumb)
         # The rows are committed. Only now delete files, so a failure here can leave a
         # stray file behind but never a photo that points at nothing.
         deleted_files, leftover = 0, 0
@@ -1039,11 +1706,12 @@ def purge_originals(req: PurgeRequest):
                 deleted_files += 1
             except OSError:
                 leftover += 1
-        for f in legacy:
+        for f in legacy + thumbs:
             try:
                 f.unlink(missing_ok=True)
             except OSError:
                 leftover += 1
+        _thumb_failed.difference_update(r["sha256"] for r in rows if r["sha256"])
     return {"ok": True, "photos_lost": len(ids), "files_deleted": deleted_files,
             "files_left_behind": leftover}
 
@@ -1138,19 +1806,57 @@ def remove_voice(voice_id: str):
     return {"ok": True}
 
 
+# ------------------------------------------------------------- album health
+
+@app.get("/api/health/album")
+def album_health(full: bool = False):
+    """The report of `python scripts/album_check.py check`, from that same code. Reads
+    only. Hashing every original is slow on a big album, so it happens only with ?full=1."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("album_check", ROOT / "scripts" / "album_check.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)  # loaded on request: nothing is added to startup
+    try:
+        return tool.check_album(DATA, deep=full)
+    except tool.Unreadable as exc:
+        raise HTTPException(503, "The album could not be checked just now.") from exc
+
+
 # ------------------------------------------------------------- media + UI
 
 app.mount("/media/photos", StaticFiles(directory=PHOTOS_DIR), name="photos")
 app.mount("/media/originals", StaticFiles(directory=ORIGINALS_DIR), name="originals")
 app.mount("/media/clips", StaticFiles(directory=CLIPS_DIR), name="clips")
+app.mount("/media/thumbs", StaticFiles(directory=THUMBS_DIR), name="thumbs")
 
 
 @app.get("/")
 def index():
-    return FileResponse(ROOT / "frontend" / "index.html")
+    html, _csp = _page()  # the middleware adds the policy computed from these same bytes
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/tokens.css")
 def design_tokens():
     """Reverie design tokens: the one stylesheet index.html depends on."""
-    return FileResponse(ROOT / "frontend" / "tokens.css", media_type="text/css")
+    return FileResponse(FRONTEND / "tokens.css", media_type="text/css")
+
+
+@app.get("/fonts.css")
+def font_faces():
+    """The @font-face rules for the four typefaces, pointing at /fonts/ below."""
+    return FileResponse(FRONTEND / "fonts.css", media_type="text/css")
+
+
+FONT_NAME = re.compile(r"[a-z0-9][a-z0-9-]*\.woff2")
+
+
+@app.get("/fonts/{name}")
+def font_file(name: str):
+    """One font file by exact name: no listing, no sub-folders, nothing but .woff2. The
+    names carry the font's version, so a browser may keep them for a year."""
+    path = FONTS_DIR / name
+    if not FONT_NAME.fullmatch(name) or not path.is_file():
+        raise HTTPException(404, "font not found")
+    return FileResponse(path, media_type="font/woff2",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable"})

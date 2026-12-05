@@ -121,7 +121,7 @@ def test_upload_accepts_photo_extensions(app_module, client, name, stored_ext):
 
 
 @pytest.mark.parametrize("name", [
-    "anim.gif", "doc.pdf", "clip.mp4", "raw.heic", "photo.bmp", "photo.tiff", "vector.svg",
+    "anim.gif", "doc.pdf", "clip.mp4", "photo.bmp", "photo.tiff", "vector.svg",
     "photo.jpg.exe", "notes.txt",
 ])
 def test_upload_rejects_other_extensions_with_a_plain_message(app_module, client, name):
@@ -242,8 +242,8 @@ def test_album_order_follows_created_at(app_module, client):
 def test_photo_without_a_clip_is_just_a_photo(client):
     photo = new_photo(client, caption="plain")
     entry = listed(client, photo["id"])
-    assert set(entry) == {"id", "url", "caption", "tender", "date", "kept_clip",
-                          "developing", "occasion", "clip"}
+    assert set(entry) == {"id", "url", "thumb", "width", "height", "caption", "tender", "date",
+                          "taken_at", "date_known", "kept_clip", "developing", "occasion", "clip"}
     assert entry["url"] == photo["url"]
     assert entry["caption"] == "plain"
     assert entry["kept_clip"] is None and entry["clip"] is None
@@ -319,7 +319,8 @@ def test_kept_clip_shape_in_album(app_module, client, fake_video):
     app_module.run_job(batch["clip_id"])
     assert client.post(f"/api/clips/{batch['clip_id']}/keep").status_code == 200
     kept = listed(client, photo["id"])["kept_clip"]
-    assert set(kept) == {"id", "status", "progress", "eta_seconds", "stalled", "error", "settings",
+    assert set(kept) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
+                         "stalled", "error", "settings",
                          "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
     assert kept["stalled"] is False
     assert kept["id"] == batch["clip_id"] and kept["kept"] is True

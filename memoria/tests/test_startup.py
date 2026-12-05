@@ -47,10 +47,12 @@ CREATE TABLE clips (
     created_at REAL NOT NULL
 );
 """
-LATER_PHOTO_COLUMNS = {"tender", "sha256", "original", "removed_at"}
+LATER_PHOTO_COLUMNS = {"tender", "sha256", "original", "removed_at",
+                       "taken_at", "width", "height", "meta_checked"}
 LATER_CLIP_COLUMNS = {"era", "occasion", "scene", "directions", "batch_id", "kept", "progress",
                       "started_at", "finished_at", "error_detail", "peak_vram_gb", "settings",
-                      "last_progress_at", "final_prompt", "negative_prompt", "seed", "source_clip_id"}
+                      "last_progress_at", "final_prompt", "negative_prompt", "seed", "source_clip_id",
+                      "timings"}
 
 # Run after the import: report what the freshly started app sees.
 PROBE = """
@@ -233,7 +235,8 @@ def test_migrated_album_is_served(old_install):
     done = probe["clips"]["c_done"]
     assert done["status"] == "done" and done["url"] == "/media/clips/c_done.mp4"
     assert done["recipe"]["compiled_prompt"] == "waves roll in"
-    assert done["recipe"]["prompt"].startswith("waves roll in. ")
+    from backend.generation import video
+    assert done["recipe"]["prompt"] == f"Waves roll in. {video.DEFAULT_MOTION_PROMPT}"
     assert done["recipe"]["reproducible"] is False and done["recipe"]["settings"] is None
 
 
@@ -477,7 +480,10 @@ def test_nothing_ahead_of_a_requeued_job_after_a_restart(killed_install):
     """The interrupted jobs no longer count as work ahead of the queued ones."""
     shown = killed_install["first"]["probe"]["clips"]["k_queued_a"]
     assert shown["status"] == "queued"
-    assert shown["eta_seconds"] == 50  # one take at the observed pace (k_done took 50 s)
+    # one take at the observed pace (k_done took 50 s), plus loading the model, which a
+    # freshly started app has yet to do
+    assert shown["eta_seconds"] - shown["eta_load_seconds"] == 50
+    assert shown["eta_load_seconds"] == 60 and shown["eta_basis"] == "observed"
 
 
 def test_restarting_a_killed_install_twice_is_idempotent(killed_install):
@@ -491,7 +497,7 @@ def test_first_start_on_an_empty_directory(tmp_path):
     data = tmp_path / "nested" / "data"  # does not exist yet
     probe = start_app(data)
     assert probe["photos"] == [] and probe["orphaned"] == []
-    for sub in ("photos", "originals", "clips", "voices"):
+    for sub in ("photos", "originals", "clips", "thumbs", "voices"):
         assert (data / sub).is_dir()
     assert dump(data) == {"clips": [], "faces": [], "photos": [], "voices": []}
     assert start_app(data)["photos"] == []

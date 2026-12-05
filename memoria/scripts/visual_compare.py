@@ -8,7 +8,7 @@ the album after keeping (toast), a tapped face with its person card, and Restore
 
 - Prototype: design_handoff_reverie/Reverie Prototype.dc.html, driven through
   scripts/visual/dc_shim.js because the handoff does not include the Claude Design runtime.
-- App: frontend/index.html + tokens.css with every /api call answered by fixtures that
+- App: frontend/index.html + tokens.css + fonts.css (and the font files) with every /api call answered by fixtures that
   mirror the prototype's sample data, and striped placeholder images in the prototype's colours.
   No server, GPU or real photos are involved.
 
@@ -18,7 +18,8 @@ shows real images where the prototype shows labelled stripes, and it has element
 prototype never designed (pre-flight line, take settings). results.md records the date and
 the numbers; compare against the previous dated folder to spot drift.
 
-Needs: pip install -r requirements-dev.txt, Google Chrome, network access for Google Fonts.
+Needs: pip install -r requirements-dev.txt, Google Chrome, and network access for Google
+Fonts (the prototype loads them itself; the app side uses its own copies in frontend/fonts/).
 """
 import datetime as dt
 import json
@@ -102,6 +103,10 @@ class AppFixtures:
             return route.fulfill(path=ROOT / "frontend" / "index.html", content_type="text/html")
         if path == "/tokens.css":
             return route.fulfill(path=ROOT / "frontend" / "tokens.css", content_type="text/css")
+        if path == "/fonts.css":
+            return route.fulfill(path=ROOT / "frontend" / "fonts.css", content_type="text/css")
+        if re.fullmatch(r"/fonts/[a-z0-9-]+\.woff2", path):
+            return route.fulfill(path=ROOT / "frontend" / path.lstrip("/"), content_type="font/woff2")
         if path.startswith("/media/originals/"):
             pid = Path(path).stem
             colours = next(p[3] for p in PRINTS if p[0] == pid)
@@ -115,7 +120,8 @@ class AppFixtures:
             return self._json(route, next(p[7] for p in PRINTS if p[0] == m.group(1)))
         if path == "/api/preflight":
             return self._json(route, {"ok": True, "need_gb": 6.6, "have_gb": 7.6, "takes": 1,
-                                      "eta_seconds": 240, "settings": {},
+                                      "eta_seconds": 240, "eta_basis": "observed", "eta_load_seconds": 0,
+                                      "settings": {},
                                       "message": "1 take at these settings needs about 6.6 GB of graphics "
                                                  "memory; you have 7.6 GB free of 8.0 GB. Expect about 4 minutes in all."})
         if re.match(r"^/api/photos/\w+/animate$", path):
@@ -132,7 +138,9 @@ class AppFixtures:
                 takes = [{**_clip("t1", "loading_model"), "url": None}, {**_clip("t2", "queued"), "url": None},
                          {**_clip("t3", "queued"), "url": None}]
             return self._json(route, {"batch_id": "b1", "takes": takes,
-                                      "eta_seconds": None if self.batch_done else 720})
+                                      "eta_seconds": None if self.batch_done else 720,
+                                      "eta_basis": None if self.batch_done else "observed",
+                                      "eta_load_seconds": None if self.batch_done else 0})
         return route.fulfill(status=404, body="{}", content_type="application/json")
 
     @staticmethod
