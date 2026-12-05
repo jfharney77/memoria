@@ -52,5 +52,26 @@ frontend/tokens.css          design tokens from the Reverie handoff (the only so
 tests/                       pytest suite: pip install -r requirements-dev.txt && python -m pytest
                              (-m "not browser" skips the Chrome end-to-end tests)
 scripts/visual_compare.py    screenshots vs the Reverie prototype -> design_checks/<date>/
+scripts/album_check.py       read-only album check and verified backup (see below)
 data/                        originals, clips, database (created at runtime)
 ```
+
+## Backup and checking
+
+```bash
+python scripts/album_check.py check                  # is anything missing, damaged or stray?
+python scripts/album_check.py backup /mnt/usb/album  # make or update a verified copy
+```
+
+Both take the data dir from `--data`, else `MEMORIA_DATA`, else `data/`.
+
+`check` only reads: it opens the database read-only and never writes, creates or chmods anything in the data dir. It hashes every original against its name (`--quick` skips that), looks for photos without their file, finished takes without a playable video, files nothing accounts for, voices without their recording, and runs SQLite's own integrity checks. Exit code 0 is clean, 1 means something needs attention, 2 means the data dir can't be read. `--json` prints the same report for scripts, and `GET /api/health/album` returns it from the running app (quick by default, `?full=1` to hash).
+
+`backup <destination>` snapshots the database through SQLite's backup API, so the app can stay running (pick a moment when no take is being made, or files may arrive after their rows were copied), then copies each file to a temp name, verifies it and renames it. Run it again to the same folder and it copies only what changed. It finishes by running `check` on the copy.
+
+- It refuses to run when originals are missing or damaged, so a bad album can't quietly replace a good backup. `--force` backs up the rest; even then a good original in the backup is never overwritten by a damaged one.
+- Files that have left the album (discarded takes, purged photos) stay in the backup until you pass `--prune`. The summary says how many.
+- Voice recordings are included. `--no-voices` leaves out the recordings and their rows in the copied database.
+- The destination must be an empty folder or an earlier backup (it holds a `BACKUP.json`), and can't be inside the data dir.
+
+To restore, stop the app and copy the backup folder back as `data/`.
