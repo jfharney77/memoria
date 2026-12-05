@@ -3,7 +3,8 @@
     cd memoria && python scripts/visual_compare.py            # writes design_checks/<today>/
 
 Renders both sides in Chrome (Playwright, channel="chrome") at the prototype's 1380x900
-preview size, on four screens: album, direct, developing, takes drawer.
+preview size, on eight screens: album, direct, developing, takes drawer, a chosen take,
+the album after keeping (toast), a tapped face with its person card, and Restore + another era.
 
 - Prototype: design_handoff_reverie/Reverie Prototype.dc.html, driven through
   scripts/visual/dc_shim.js because the handoff does not include the Claude Design runtime.
@@ -37,6 +38,7 @@ VIEWPORT = {"width": 1380, "height": 900}
 PROTO_ORIGIN = "http://prototype.reverie.test"
 APP_ORIGIN = "http://app.reverie.test"
 THRESHOLD = 40  # per-channel difference that counts as "noticeably different"
+SCREENS = ("album", "direct", "developing", "drawer", "chosen", "kept", "face", "restore")
 
 # The prototype's sample prints, as the app's API would return them.
 PRINTS = [
@@ -119,6 +121,8 @@ class AppFixtures:
         if re.match(r"^/api/photos/\w+/animate$", path):
             return self._json(route, {"batch_id": "b1", "clip_ids": ["t1", "t2", "t3"], "clip_id": "t1",
                                       "status": "queued"})
+        if re.match(r"^/api/clips/\w+/keep$", path):
+            return self._json(route, {"ok": True})
         if path == "/api/batches/b1":
             if self.batch_done:
                 takes = [_clip(c) for c in ("t1", "t2", "t3")]
@@ -139,6 +143,7 @@ class AppFixtures:
 def _settle(page, ms=900):
     page.evaluate("document.fonts.ready")
     page.evaluate("window.scrollTo(0, 0)")  # clicks scroll their target into view
+    page.mouse.move(0, 0)  # no hover states in the shots
     page.wait_for_timeout(ms)
 
 
@@ -165,6 +170,25 @@ def shoot_prototype(browser, out: Path) -> dict:
     page.wait_for_selector("text=The takes")
     _settle(page, 400)
     shots["drawer"] = out / "drawer.prototype.png"; page.screenshot(path=shots["drawer"])
+    page.get_by_text("TAKE 02").click()
+    page.wait_for_selector("text=this one feels right")
+    _settle(page, 400)
+    shots["chosen"] = out / "chosen.prototype.png"; page.screenshot(path=shots["chosen"])
+    page.get_by_text("Keep this imagining").click()
+    page.wait_for_selector("text=Kept. The print is live")
+    _settle(page, 400)
+    shots["kept"] = out / "kept.prototype.png"; page.screenshot(path=shots["kept"])
+    page.get_by_text("the year of the train set").click()
+    page.wait_for_selector("text=Direct this memory")
+    page.get_by_text("Mom", exact=True).click()
+    page.wait_for_selector("text=What does Mom do next?")
+    _settle(page, 400)
+    shots["face"] = out / "face.prototype.png"; page.screenshot(path=shots["face"])
+    page.get_by_text("Restore", exact=True).click()
+    page.get_by_text("Kodachrome 60s–70s").click()
+    page.wait_for_selector("text=Imagine it — Restore")
+    _settle(page, 600)
+    shots["restore"] = out / "restore.prototype.png"; page.screenshot(path=shots["restore"])
     ctx.close()
     return shots
 
@@ -192,6 +216,26 @@ def shoot_app(browser, out: Path) -> dict:
     page.wait_for_selector(".drawer", timeout=15000)
     _settle(page, 400)
     shots["drawer"] = out / "drawer.app.png"; page.screenshot(path=shots["drawer"])
+    page.locator('.take[data-take="1"]').click()
+    page.wait_for_selector("text=this one feels right")
+    _settle(page, 400)
+    shots["chosen"] = out / "chosen.app.png"; page.screenshot(path=shots["chosen"])
+    page.locator("#keep").click()
+    page.wait_for_selector("#toast")
+    _settle(page, 400)
+    shots["kept"] = out / "kept.app.png"; page.screenshot(path=shots["kept"])
+    page.locator('[data-print="xmas"]').click()
+    page.wait_for_selector(".face")
+    page.locator('.face[data-idx="0"]').click()
+    page.wait_for_selector(".person-card")
+    page.wait_for_selector("#preflight:not(:has-text('Checking'))")
+    _settle(page, 400)
+    shots["face"] = out / "face.app.png"; page.screenshot(path=shots["face"])
+    page.locator('[data-engine="restore"]').click()
+    page.locator('[data-era="Kodachrome 60s–70s"]').click()
+    page.wait_for_selector("#preflight:not(:has-text('Checking'))")
+    _settle(page, 600)
+    shots["restore"] = out / "restore.app.png"; page.screenshot(path=shots["restore"])
     ctx.close()
     return shots
 
@@ -218,7 +262,7 @@ def main() -> int:
         version = browser.version
         browser.close()
     rows = []
-    for screen in ("album", "direct", "developing", "drawer"):
+    for screen in SCREENS:
         share = diff(proto[screen], app[screen], out / f"{screen}.diff.png")
         rows.append((screen, share))
         print(f"{screen:<11} {share:6.1%} of pixels differ noticeably")

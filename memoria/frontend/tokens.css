@@ -112,8 +112,6 @@
 
   /* ---------- app additions (no prototype screen) ---------- */
   --type-18: 18px;                          /* quiet modal title */
-  --radius-3: 3px;                          /* take label */
   --scrim: rgba(14,11,8,.8);                /* quiet modal */
-  --label-scrim: rgba(18,16,14,.5);         /* take label */
   --shadow-modal: 0 20px 60px rgba(0,0,0,.6);
 }

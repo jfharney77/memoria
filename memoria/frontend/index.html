@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reverie</title>
+<link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/tokens.css">
@@ -77,8 +78,9 @@ button{font-family:var(--font-ui);cursor:pointer}
   background:repeating-conic-gradient(var(--grain-speck) 0% .0001%, transparent .0002% .0004%);
   background-size:7px 7px;animation:drift 1.2s steps(4) infinite}
 .paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;
-  align-items:center;padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta)}
-.face{position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);cursor:pointer;z-index:2}
+  align-items:center;padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta);letter-spacing:.1em}
+.paper-foot span+span{letter-spacing:.08em}
+.face{box-sizing:content-box;position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);cursor:pointer;z-index:2}
 .face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
 .face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;
   transform:translateX(-50%);white-space:nowrap;font-size:var(--type-10);letter-spacing:.08em;
@@ -103,9 +105,10 @@ button{font-family:var(--font-ui);cursor:pointer}
 .primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);
   padding:15px 24px;font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
 .foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.drawer-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint)}
 .preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
 .preflight.warn{color:var(--text-dim);border-color:var(--error)}
-.dev-detail{font-family:var(--font-mono);font-size:var(--type-10);color:var(--muted);letter-spacing:.08em;text-align:center;max-width:420px;line-height:1.6}
+.dev-detail{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);letter-spacing:.05em;text-align:center;position:relative;max-width:calc(100vw - 48px)}
 .take-failed{font-size:var(--type-12-5);color:var(--text-dim);line-height:1.5;margin:-6px 0 16px;max-width:980px}
 .take-failed b{color:var(--error);font-weight:600}
 
@@ -113,13 +116,15 @@ button{font-family:var(--font-ui);cursor:pointer}
 .dev-scrim{position:fixed;inset:0;background:var(--scrim-deep);display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:26px;z-index:50}
 .dev-print{background:var(--paper);padding:12px 12px 36px;box-shadow:0 0 60px var(--safelight-glow);transform:rotate(-1deg)}
+.dev-close span{cursor:pointer}
 .dev-photo{width:300px;aspect-ratio:4/3;background:var(--raised);transition:filter var(--dur-develop);overflow:hidden;position:relative}
 .dev-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .dev-bar{width:280px;height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
 .dev-bar>div{height:100%;background:var(--safelight);transition:width var(--dur-develop)}
 .dev-stage{font-family:var(--font-mono);font-size:var(--type-13);color:var(--safelight);letter-spacing:.08em}
 .dev-stage .dot{animation:pulse var(--pulse-period) infinite}
-.dev-close{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.08em;cursor:pointer}
+.dev-close{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.08em;
+  position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:26px;white-space:nowrap;display:flex;gap:26px}
 
 /* ------- takes drawer ------- */
 .drawer{position:fixed;left:0;right:0;bottom:0;background:var(--drawer);border-top:2px solid var(--kraft);
@@ -128,9 +133,12 @@ button{font-family:var(--font-ui);cursor:pointer}
 .take{cursor:pointer;border:1px solid var(--edge);border-radius:var(--radius-10);overflow:hidden;background:var(--bg)}
 .take.on{border-color:var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring-soft)}
 .take-frame{position:relative;aspect-ratio:16/9;background:var(--raised);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.take-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.take-frame img,.take-frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.take-actions{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--text-dim);
+  position:absolute;top:8px;right:10px;z-index:2;display:flex;gap:12px}
+.take-actions span{cursor:pointer}
 .take-label{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;color:var(--safelight);
-  position:absolute;top:8px;left:10px;z-index:2;background:var(--label-scrim);padding:2px 6px;border-radius:var(--radius-3)}
+  position:absolute;top:8px;left:10px;z-index:2}
 .take-pick{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;padding:10px 12px;color:var(--faint)}
 .take.on .take-pick{color:var(--safelight)}
 .keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
@@ -183,10 +191,10 @@ const ENGINES = [
 ];
 const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds of the day…","Developing the takes…"];
 // Real job states from the backend, in order; a take is one job.
-const ACTIVE = ["loading_model", "generating", "encoding"];
+const ACTIVE = ["loading_model", "generating", "encoding", "adding_sound"];
 const PENDING = ["queued", ...ACTIVE];
 const STATE_LABEL = {queued: "WAITING ITS TURN", loading_model: "LOADING THE MODEL — SLOW THE FIRST TIME",
-  generating: "GENERATING", encoding: "ENCODING", done: "DONE", failed: "DIDN'T DEVELOP"};
+  generating: "GENERATING", encoding: "ENCODING", adding_sound: "ADDING SOUND", done: "DONE", failed: "DIDN'T DEVELOP", cancelled: "STOPPED"};
 const LENGTHS = [{id:5, label:"5 seconds"}, {id:3, label:"3 seconds"}];
 const SIZES = [{id:"standard", label:"Standard size"}, {id:"small", label:"Small size"}];
 const ROTS = [-2.2, 1.8, -1.4, 0, 2, -1.8];
@@ -207,7 +215,11 @@ let pollTimer = null, toastTimer = null, preflightSeq = 0;
 /* ---------------- api ---------------- */
 async function api(path, opts) {
   const r = await fetch(path, opts);
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  if (!r.ok) {
+    const detail = (await r.json().catch(() => ({}))).detail;  // a sentence, or a list for a malformed request
+    throw new Error(typeof detail === "string" && detail ? detail
+      : "Reverie couldn't do that just now. Try again in a moment.");
+  }
   return r.json();
 }
 async function refreshPhotos() { state.photos = await api("/api/photos"); }
@@ -311,14 +323,23 @@ async function openPrint(p) {
   state.occasion = p.occasion || null;
   state.drawerOpen = false; state.take = null; state.takes = []; state.failed = [];
   state.screen = "direct";
+  clearTimeout(toastTimer); state.toast = ""; renderToast();  // album toasts stay on the album
   state.faces = []; state.preflight = null;
   renderDirect(); runPreflight();
-  api(`/api/photos/${p.id}/faces`).then(f => { state.faces = f; if (state.screen === "direct") renderDirect(); }).catch(() => {});
+  api(`/api/photos/${p.id}/faces`).then(f => {
+    if (!f.length || state.screen !== "direct" || state.photo?.id !== p.id) return;
+    state.faces = f;
+    const a = document.activeElement, typing = a?.id === "scene", pos = typing ? a.selectionStart : 0;
+    renderDirect();
+    if (typing) { const ta = $("#scene"); ta.focus(); ta.setSelectionRange(pos, pos); }  // keep the caret
+  }).catch(() => {});
   // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
   // the drawer; one still developing resumes polling so the drawer appears when done.
   const latest = p.clip;
-  if (latest?.batch_id && !p.kept_clip && (latest.status === "done" || p.developing)) {
-    state.batch = latest.batch_id; state.polledDone = null;
+  state.batch = null; state.batchPhoto = null;
+  if (latest?.batch_id && !p.kept_clip && (["done", "failed", "cancelled"].includes(latest.status) || p.developing)) {
+    state.batch = latest.batch_id; state.batchPhoto = p.id; state.polledDone = null;
+    state.reconnect = !p.developing;  // an old batch: bring back its good takes, don't re-announce failures
     clearInterval(pollTimer);
     pollBatch();
     if (p.developing) pollTimer = setInterval(pollBatch, 3000);
@@ -460,7 +481,7 @@ function renderDirect() {
   const pick = (attr, key, cast) => document.querySelectorAll(`[data-${attr}]`).forEach(el =>
     el.addEventListener("click", () => { state[key] = cast(el.dataset[attr]); state.preflight = null; renderDirect(); runPreflight(); }));
   pick("takes", "takesN", Number); pick("seconds", "seconds", Number); pick("size", "size", String);
-  $("#imagine").addEventListener("click", imagine);
+  $("#imagine").addEventListener("click", () => imagine());
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
@@ -515,7 +536,7 @@ async function removePhoto() {
   await refreshPhotos().catch(() => {});
   renderAlbum();
   // Step two: the original is only deleted after a confirmation that says how many photos are lost.
-  const n = res.originals_pending, word = n === 1 ? "1 photo" : `${n} photos`;
+  const n = Number(res.originals_pending), word = n === 1 ? "1 photo" : `${n} photos`;
   const purge = await quietModal(`
     <div class="modal-title">Delete the original too?</div>
     <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
@@ -535,7 +556,7 @@ async function removePhoto() {
 function faceBox(f, i) {
   const on = state.tapped.includes(i);
   return `<div class="face ${on ? "on" : ""}" data-idx="${i}"
-    style="left:${f.l}%;top:${f.t}%;width:${f.w}%;height:${f.h}%">
+    style="left:${Number(f.l)}%;top:${Number(f.t)}%;width:${Number(f.w)}%;height:${Number(f.h)}%">
     <span class="face-chip">${esc(f.name)}</span></div>`;
 }
 function tapFace(i) {
@@ -595,10 +616,12 @@ async function imagine(skipPreflight) {
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
   startBatch(res, state.preflight?.eta_seconds ?? null);
+  return true;
 }
 function startBatch(res, eta) {
-  state.batch = res.batch_id; state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
-  state.developing = true; state.stage = 0; state.drawerOpen = false;
+  state.batch = res.batch_id; state.batchPhoto = state.photo?.id; state.reconnect = false;
+  state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
+  state.developing = true; state.stage = 0; state.drawerOpen = false; state.stopping = false;
   state.progress = {n: res.clip_ids.length, done: 0, current: null, eta};
   renderDrawer(); renderDeveloping();
   clearInterval(pollTimer);
@@ -607,7 +630,7 @@ function startBatch(res, eta) {
 
 /* ---------- recipe: everything needed to reproduce a take ---------- */
 function recipeRows(t) {
-  const r = t.recipe || {}, st = r.settings || {};
+  const r = t.recipe || {}, st = r.settings || {}, down = r.stepped_down_from;
   const engine = st.backend === "fal" ? `Restore · ${st.model || "cloud"}`
     : `Sketch · ${st.model || "local"}`;
   const shape = st.backend === "fal" ? `${st.seconds || 5} s at the model's resolution`
@@ -617,10 +640,22 @@ function recipeRows(t) {
     ["NEGATIVE", r.negative_prompt, true],
     ["SEED", r.seed ?? "not recorded (made before seeds were saved)", true],
     ["ENGINE", engine],
-    ["SETTINGS", st.backend ? shape : "not recorded"],
-    ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}` : "none", !!r.era_filter],
+    ["SETTINGS", (st.backend ? shape : "not recorded") + (down
+      ? `\nmade lighter after the graphics card ran out of memory (asked for ${down.width}×${down.height}, ${down.seconds} s)` : "")],
+    ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}${r.era_applied === false
+      ? "\nthe era's look couldn't be added to this take" : ""}` : "none", !!r.era_filter],
     ["OCCASION", r.occasion || "none"],
+    ...(r.sound ? [["SOUND", soundNote(r.sound), !!r.sound.ambience_prompt]] : []),
   ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
+}
+function hasSound(t) { const sd = t?.recipe?.sound; return !!(sd && (sd.ambience || (sd.voices || []).length)); }
+function soundNote(sd) {
+  const parts = [];
+  if (sd.ambience) parts.push(`the sounds of the day (${sd.ambience})` + (sd.ambience_prompt ? "\n" + sd.ambience_prompt : ""));
+  if ((sd.voices || []).length) parts.push("spoken lines: " + sd.voices.join(", "));
+  if ((sd.failed || []).length) parts.push("some sound couldn't be added, so that part is silent");
+  if ((sd.skipped || []).length) parts.push("cloud sound isn't used for Sketch takes — they stay on this computer");
+  return parts.join("\n") || "none";
 }
 async function showRecipe(t, what) {
   if (!t) return;
@@ -667,7 +702,7 @@ function summarize(b) {
 function stageFor(sum) {
   const st = sum.take?.status;
   if (sum.done && sum.take) return 3;
-  return {generating: 1, encoding: 2}[st] ?? 0;
+  return {generating: 1, encoding: 2, adding_sound: 2}[st] ?? 0;
 }
 async function pollBatch() {
   if (!state.batch) return clearInterval(pollTimer);
@@ -686,6 +721,12 @@ async function pollBatch() {
     state.takes = done;
     state.failed = b.takes.filter(t => t.status === "failed");
     if (state.developing) { state.developing = false; renderDeveloping(); }
+    if (!done.length && !state.failed.length && !state.reconnect) {  // every take was stopped
+      refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
+      state.batch = null;
+      return showToast("Stopped. Nothing was made, and the photo is unchanged.");
+    }
+    if (!done.length && state.reconnect) { state.batch = null; return; }
     if (!done.length) {
       refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
       const many = state.failed.length > 1;
@@ -699,8 +740,8 @@ async function pollBatch() {
       if (again === "again" && state.screen === "direct") imagine();
       return;
     }
-    if (state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
-    else { refreshPhotos().then(renderAlbum); }
+    if (state.screen === "direct" && state.photo?.id === state.batchPhoto) { state.drawerOpen = true; renderDrawer(); }
+    else { refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {}); }
   }
 }
 function renderDeveloping() {
@@ -709,12 +750,14 @@ function renderDeveloping() {
   const p = state.photo;
   const bright = .35 + (state.stage / 3) * .65;
   const pr = state.progress || {n: 1, done: 0, current: null, eta: null};
-  const within = pr.take ? ({queued: 0, loading_model: .05, generating: .1 + .8 * (pr.take.progress || 0), encoding: .95}[pr.take.status] ?? 0) : 0;
+  const within = pr.take ? ({queued: 0, loading_model: .05, generating: .1 + .8 * (pr.take.progress || 0), encoding: .93, adding_sound: .96}[pr.take.status] ?? 0) : 0;
   const frac = Math.min(1, (pr.done + within) / Math.max(pr.n, 1));
   const detail = [
     pr.current != null && pr.current >= 0 ? `TAKE ${pr.current + 1} OF ${pr.n}` : "",
     pr.take ? STATE_LABEL[pr.take.status] + (pr.take.status === "generating" && pr.take.progress ? ` ${Math.round(pr.take.progress * 100)}%` : "") : "STARTING",
-    fmtEta(pr.eta),
+    state.stopping ? (pr.take?.stalled ? "STOPPING… IF NOTHING CHANGES, RESTART REVERIE" : "STOPPING…")
+      : pr.take?.stalled ? "TAKING MUCH LONGER THAN USUAL — STOP IT, OR RESTART REVERIE IF IT STAYS STUCK"
+      : fmtEta(pr.eta),
   ].filter(Boolean).join(" · ");
   document.body.insertAdjacentHTML("beforeend", `
     <div class="dev-scrim" id="dev">
@@ -722,9 +765,14 @@ function renderDeveloping() {
         <img src="${esc(p.url)}" alt=""></div></div>
       <div class="dev-bar"><div style="width:${Math.max(frac, .04) * 100}%"></div></div>
       <div class="dev-stage"><span class="dot">●</span>&nbsp; ${esc(STAGES[state.stage])}</div>
-      <div class="dev-detail">${esc(detail)}</div>
-      <div class="dev-close" id="dev-close">CLOSE — IT KEEPS DEVELOPING</div>
+      <div class="dev-detail">${esc(detail)}<div class="dev-close"><span id="dev-close">CLOSE — IT KEEPS DEVELOPING</span><span id="dev-stop">STOP MAKING THIS</span></div></div>
     </div>`);
+  $("#dev-stop").addEventListener("click", async () => {
+    if (!state.batch || state.stopping) return;
+    state.stopping = true; renderDeveloping();
+    try { await api(`/api/batches/${state.batch}/cancel`, {method: "POST"}); pollBatch(); }
+    catch (err) { state.stopping = false; renderDeveloping(); showToast("Could not stop it: " + err.message); }
+  });
   $("#dev-close").addEventListener("click", async () => {
     state.developing = false; $("#dev")?.remove();
     if (state.screen === "direct") {
@@ -746,27 +794,24 @@ function renderDrawer() {
         <span class="mono" style="font-size:var(--type-11);color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
       </div>
       ${state.failed.length ? `<div class="take-failed"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
+      ${state.takes.some(t => t.recipe?.stepped_down_from) ? `<div class="take-failed">The graphics card ran out of memory, so ${state.takes.every(t => t.recipe?.stepped_down_from) ? "these takes were" : "some takes were"} made shorter or smaller than asked. DETAILS shows what each one used.</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
             <div class="take-frame">
               <span class="take-label">TAKE 0${i + 1}</span>
+              <span class="take-actions"><span data-recipe="${i}">DETAILS</span><span data-discard="${i}">DISCARD</span></span>
+              <img src="${esc(state.photo.url)}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata"></video>
             </div>
-            <div class="take-pick" style="display:flex;justify-content:space-between;gap:8px">
-              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
-              <span style="display:flex;gap:12px">
-                <span data-recipe="${i}" style="color:var(--faint);cursor:pointer">DETAILS</span>
-                <span data-discard="${i}" style="color:var(--faint);cursor:pointer">DISCARD</span>
-              </span>
-            </div>
+            <div class="take-pick">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
           </div>`).join("")}
       </div>
       <div style="display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap">
         <button class="keep-btn ${state.take === null ? "waiting" : "ready"}" id="keep">
           ${state.take === null ? "Choose a take first" : "Keep this imagining"}</button>
         <button class="secondary" id="reroll">Imagine again</button>
-        <span class="foot-note">nothing is kept until one feels right · the original stays untouched</span>
+        <span class="drawer-note">nothing is kept until one feels right · the original stays untouched</span>
       </div>
     </div>` : "";
   if (!state.drawerOpen) return;
@@ -799,7 +844,12 @@ function renderDrawer() {
     showToast("Discarded. The print is unchanged.");
   }));
   mount.querySelectorAll(".take").forEach(el => {
-    el.addEventListener("click", () => { state.take = +el.dataset.take; renderDrawer(); });
+    el.addEventListener("click", () => {
+      state.take = +el.dataset.take; renderDrawer();
+      // A chosen take with sound plays once through with it: the tap is the asking.
+      const v = $(`.take[data-take="${state.take}"] video`);
+      if (v && hasSound(state.takes[state.take]) && !reducedMotion) { v.muted = false; v.loop = false; v.currentTime = 0; v.play().catch(() => {}); }
+    });
     const vid = $("video", el);
     if (vid && !reducedMotion) {
       el.addEventListener("mouseenter", () => vid.play().catch(() => {}));
@@ -815,7 +865,10 @@ function renderDrawer() {
     renderAlbum();
     showToast("Kept. The print is live — the original stays untouched.");
   });
-  $("#reroll").addEventListener("click", () => { state.drawerOpen = false; renderDrawer(); imagine(); });
+  $("#reroll").addEventListener("click", async () => {
+    state.drawerOpen = false; renderDrawer();
+    if (!(await imagine()) && state.takes.length && state.screen === "direct") { state.drawerOpen = true; renderDrawer(); }
+  });
 }
 
 /* ================= upload ================= */
