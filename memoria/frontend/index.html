@@ -241,6 +241,18 @@ async function api(path, opts) {
 async function refreshPhotos() { state.photos = await api("/api/photos"); }
 
 /* ---------------- helpers ---------------- */
+// A photo keeps its own shape wherever the whole picture matters (Direct, developing, takes),
+// so nothing is cut off and face outlines sit where the faces are. The design's fixed frame
+// is the fallback when the size isn't known. maxVh keeps a tall photo on the screen.
+function photoRatio(p) {
+  const w = Number(p && p.width), h = Number(p && p.height);
+  return w > 0 && h > 0 ? Math.min(Math.max(w / h, 0.5), 2.4) : 0;
+}
+function shapeStyle(r, maxVh, cap = "100%") {
+  return r ? `aspect-ratio:${r.toFixed(4)};width:min(${cap},calc(${maxVh}vh*${r.toFixed(4)}));margin-left:auto;margin-right:auto;` : "";
+}
+// Takes are made at 3:2 (or 2:3 for an upright photo), whatever the photo's exact shape.
+function takeRatio(p) { const r = photoRatio(p); return r ? (r >= 1 ? 1.5 : 2 / 3) : 0; }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function era() { return ERAS.find(e => e.id === state.era) || ERAS[2]; }
 function showToast(msg, stay) {  // stay: a status that holds until the next toast replaces it
@@ -493,8 +505,8 @@ function renderDirect() {
     </header>
     <div class="direct-grid">
       <div>
-        <div class="direct-paper">
-          <div class="direct-photo" style="filter:${e.filter}">
+        <div class="direct-paper" style="${photoRatio(p) ? `max-width:calc(74vh*${photoRatio(p).toFixed(4)});margin-left:auto;margin-right:auto;` : ""}">
+          <div class="direct-photo" style="${photoRatio(p) ? `aspect-ratio:${photoRatio(p).toFixed(4)};` : ""}filter:${e.filter}">
             <img src="${esc(p.url)}" alt="${esc(p.caption || "photo")}">
             ${state.faces.map((f, i) => faceBox(f, i)).join("")}
             <div class="grain" style="opacity:${e.grain * .5}"></div>
@@ -951,7 +963,7 @@ function renderDeveloping() {
   if (!dev) {  // built once per batch; every poll after that only changes what differs
     document.body.insertAdjacentHTML("beforeend", `
     <div class="dev-scrim" id="dev" role="dialog" aria-modal="true" aria-label="Developing" aria-describedby="dev-stage-text">
-      <div class="dev-print"><div class="dev-photo">
+      <div class="dev-print"><div class="dev-photo" style="${shapeStyle(photoRatio(p), 46, "300px")}">
         <img src="${esc(p.url)}" alt=""></div></div>
       <div class="dev-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>
       <div class="dev-stage"><span class="dot" aria-hidden="true">●</span>&nbsp; <span id="dev-stage-text" aria-live="polite"></span></div>
@@ -1005,7 +1017,7 @@ function renderDrawer(quiet) {
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
             <button type="button" class="ctl take-choose" data-k="take:${esc(t.id)}" aria-pressed="${state.take === i}" aria-label="Take ${i + 1}" aria-describedby="take-pick-${i}"></button>
-            <div class="take-frame">
+            <div class="take-frame" style="${shapeStyle(takeRatio(state.photo), 38)}">
               <span class="take-label">TAKE 0${i + 1}</span>
               <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button><button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button></span>
               <img src="${esc(state.photo.url)}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">

@@ -2270,3 +2270,35 @@ def test_save_a_copy_says_why_when_it_cannot(rv):
     expect(page.locator("#save-copy")).to_be_focused()
     rv.assert_no_raw_exception_text()
 
+
+
+@pytest.mark.parametrize("size", [(600, 900), (1600, 900), (1200, 900)], ids=["upright", "wide", "four-by-three"])
+def test_the_whole_photo_is_shown_wherever_it_is_directed_or_developed(rv, size):
+    """An upright or wide photo used to lose its top and bottom (or sides) to the 4:3 frame."""
+    page, server = rv.page, rv.server
+    pid = rv.upload("lake week", size=size)
+    rv.open(pid)
+    want = size[0] / size[1]
+
+    def box_ratio(sel):
+        # layout sizes, not bounding boxes: the developing print is tilted a degree
+        return page.evaluate("""s => { const e = document.querySelector(s), i = e.querySelector('img');
+            return {r: e.offsetWidth / e.offsetHeight, w: e.offsetWidth,
+                    same: Math.abs(e.offsetWidth - i.offsetWidth) < 1 && Math.abs(e.offsetHeight - i.offsetHeight) < 1,
+                    bottom: e.getBoundingClientRect().bottom, vw: innerWidth, vh: innerHeight}; }""", sel)
+
+    page.wait_for_function("document.querySelector('.direct-photo img').complete")
+    d = box_ratio(".direct-photo")
+    assert abs(d["r"] - want) < 0.02 and d["same"], d      # the frame has the photo's shape: nothing is cut off
+    assert d["w"] <= d["vw"] and d["w"] / d["r"] <= d["vh"] * 0.76   # and a tall photo still fits the screen
+
+    page.locator("#scene").fill("the water glitters holdtake")
+    rv.imagine()
+    rv.wait_developing()
+    v = box_ratio("#dev .dev-photo")
+    assert abs(v["r"] - want) < 0.02 and v["same"] and v["w"] <= 300.5, v
+    server.release()
+    rv.wait_takes(1)
+    t = box_ratio(".take-frame")
+    assert abs(t["r"] - (1.5 if want >= 1 else 2 / 3)) < 0.02, t   # takes are made at 3:2 or 2:3
+    assert t["bottom"] <= t["vh"] + 1, t                           # the drawer still fits
