@@ -79,6 +79,13 @@ def check(settings: dict, takes: int, per_take_seconds: float,
         head = (f"{takes} takes at these settings need about {need} GB of graphics memory "
                 "each (they're made one at a time)")
     head += f"; you have {have} GB free of {total} GB."
+    if need > total and observed_peak_gb:
+        # A finished take at these settings peaked above the card's own memory: the driver
+        # lent it system memory (Windows and WSL do this). It worked, so don't call it impossible.
+        return {"ok": True, "need_gb": need, "have_gb": have,
+                "message": head + " That is more than the card has, but it has worked on this "
+                                  "computer before by borrowing system memory, which is slower. "
+                                  f"Expect {total_time} in all."}
     if need > total:
         return {"ok": False, "need_gb": need, "have_gb": have,
                 "message": head + " That's more than this card has. Pick a 3-second clip "

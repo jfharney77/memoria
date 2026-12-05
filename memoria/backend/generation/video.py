@@ -14,6 +14,7 @@ where stage is one of STAGES and progress is 0..1 within that stage (or None).
 """
 import gc
 import os
+import time
 from functools import lru_cache
 
 DEFAULT_MOTION_PROMPT = (
@@ -41,9 +42,25 @@ class OutOfVRAM(RuntimeError):
     """The GPU ran out of memory. Memory has already been freed when this is raised."""
 
 
+class Cancelled(Exception):
+    """The take was stopped on request. Raised from an on_stage callback, so it
+    surfaces at the next stage change or diffusion step."""
+
+
+def _env_int(name: str, default: int | None) -> int | None:
+    """An integer env var; a missing or unreadable value falls back to the default."""
+    try:
+        return int(os.environ[name])
+    except (KeyError, ValueError):
+        return default
+
+
 def build_prompt(user_prompt: str) -> str:
     user_prompt = (user_prompt or "").strip()
-    return f"{user_prompt}. {DEFAULT_MOTION_PROMPT}" if user_prompt else DEFAULT_MOTION_PROMPT
+    if not user_prompt:
+        return DEFAULT_MOTION_PROMPT
+    joiner = " " if user_prompt[-1] in ".!?…" else ". "  # never "waves.. The scene"
+    return f"{user_prompt}{joiner}{DEFAULT_MOTION_PROMPT}"
 
 
 def resolve_settings(image_size: tuple[int, int] | None, backend: str,
@@ -57,8 +74,8 @@ def resolve_settings(image_size: tuple[int, int] | None, backend: str,
     if image_size and image_size[1] >= image_size[0]:
         w, h = h, w
     num_frames = FRAMES_FOR_SECONDS.get(seconds, FRAMES_FOR_SECONDS[5])
-    if os.getenv("NUM_FRAMES") and seconds == 5:
-        num_frames = int(os.getenv("NUM_FRAMES"))
+    if seconds == 5:
+        num_frames = _env_int("NUM_FRAMES", num_frames)
     if backend == "fal":
         # Cloud clips are always 5 s at the model's own resolution.
         return {"backend": "fal", "model": os.getenv("FAL_MODEL", "fal-ai/wan-i2v"), "seconds": 5}
@@ -70,9 +87,47 @@ def resolve_settings(image_size: tuple[int, int] | None, backend: str,
         "width": w,
         "height": h,
         "num_frames": num_frames,
-        "num_inference_steps": int(os.getenv("NUM_STEPS", "30")),
+        "num_inference_steps": _env_int("NUM_STEPS", 30),
         "fps": FPS,
     }
+
+
+def step_down(settings: dict) -> dict | None:
+    """The next lighter local settings after an out-of-memory failure, or None when
+    there is nothing lighter: first a 3-second clip, then the small size."""
+    if not settings or settings.get("backend") != "local":
+        return None
+    s = dict(settings)
+    if s.get("num_frames", 0) > FRAMES_FOR_SECONDS[3]:
+        s["seconds"], s["num_frames"] = 3, FRAMES_FOR_SECONDS[3]
+        return s
+    small_w, small_h = SIZES["small"]
+    if s.get("width", 0) * s.get("height", 0) > small_w * small_h:
+        portrait = s.get("height", 0) > s.get("width", 0)
+        s["size"] = "small"
+        s["width"], s["height"] = (small_h, small_w) if portrait else (small_w, small_h)
+        return s
+    return None
+
+
+def upright_size(image_path: str) -> tuple[int, int] | None:
+    """(width, height) as the photo is meant to be seen: EXIF rotation applied."""
+    from PIL import Image
+    try:
+        with Image.open(image_path) as im:
+            w, h = im.size
+            if im.getexif().get(0x0112) in (5, 6, 7, 8):  # rotated a quarter turn
+                w, h = h, w
+            return w, h
+    except Exception:
+        return None
+
+
+def fit_image(image, width: int, height: int):
+    """Centre-crop then resize to exactly width x height, so the model never gets a
+    stretched photo. The image must already be upright (EXIF applied)."""
+    from PIL import Image, ImageOps
+    return ImageOps.fit(image, (width, height), method=Image.LANCZOS, centering=(0.5, 0.5))
 
 
 def new_seed() -> int:
@@ -144,8 +199,9 @@ def _generate_local(image_path: str, prompt: str, out_path: str, settings: dict 
     if not torch.cuda.is_available():
         raise RuntimeError("no CUDA device available")
 
-    image = load_image(image_path)
+    image = load_image(image_path)  # applies EXIF rotation
     s = settings or resolve_settings((image.width, image.height), "local")
+    image = fit_image(image, s["width"], s["height"])
 
     # On OOM, leave the except block before freeing: the live exception's traceback
     # holds references to the tensors, so memory can't be released inside it.
@@ -214,13 +270,19 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
       fal-ai/veo3/image-to-video — frontier, can include audio
     """
     import fal_client
-    import urllib.request
+    import tempfile
+    from fal_client.client import Completed
 
     if not os.getenv("FAL_KEY"):
         raise RuntimeError("Set FAL_KEY to use the cloud backend.")
 
     on_stage("generating", None)
-    image_url = fal_client.upload_file(image_path)
+    # Send a re-encoded copy, never the original file: no EXIF (location, device), and
+    # no larger than the cloud models use anyway.
+    with tempfile.TemporaryDirectory(prefix="reverie-fal-") as tmp:
+        upload = os.path.join(tmp, "photo.jpg")
+        cloud_copy(image_path, upload)
+        image_url = fal_client.upload_file(upload)
     handle = fal_client.submit(
         settings.get("model") or os.getenv("FAL_MODEL", "fal-ai/wan-i2v"),
         # seed/negative_prompt are honoured by wan-i2v; endpoints without them ignore or
@@ -228,8 +290,52 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
         arguments={"image_url": image_url, "prompt": prompt, "duration": 5,
                    "negative_prompt": negative_prompt, "seed": seed},
     )
+    # Poll with a deadline: a stalled cloud queue must not hold the only worker forever.
+    deadline = time.monotonic() + (_env_int("FAL_TIMEOUT_SECONDS", 900) or 900)
+    try:
+        while not isinstance(handle.status(), Completed):
+            if time.monotonic() > deadline:
+                raise TimeoutError("fal.ai did not finish the take in time")
+            on_stage("generating", None)  # also where a stop request lands
+            time.sleep(2)
+    except BaseException:
+        try:
+            handle.cancel()
+        except Exception:
+            pass
+        raise
     result = handle.get()
     on_stage("encoding", None)
-    video_url = result["video"]["url"]
-    urllib.request.urlretrieve(video_url, out_path)
+    video = result.get("video") if isinstance(result, dict) else None
+    video_url = video.get("url") if isinstance(video, dict) else None
+    if not isinstance(video_url, str) or not video_url.startswith("https://"):
+        raise RuntimeError("fal.ai returned no video for this model")
+    _download(video_url, out_path)
     return out_path
+
+
+CLOUD_MAX_SIDE = 2048
+MAX_VIDEO_BYTES = 500 * 2**20
+
+
+def cloud_copy(image_path: str, out_path: str) -> str:
+    """Write the upright photo as a plain JPEG with no metadata, for sending to the cloud."""
+    from PIL import Image, ImageOps
+    with Image.open(image_path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail((CLOUD_MAX_SIDE, CLOUD_MAX_SIDE))
+        clean = Image.new("RGB", im.size)  # pixels only: no EXIF, comment or profile comes along
+        clean.paste(im)
+        clean.save(out_path, format="JPEG", quality=95)
+    return out_path
+
+
+def _download(url: str, out_path: str, timeout: float = 60.0) -> None:
+    import urllib.request
+    done = 0
+    with urllib.request.urlopen(url, timeout=timeout) as r, open(out_path, "wb") as f:
+        while chunk := r.read(1 << 20):
+            done += len(chunk)
+            if done > MAX_VIDEO_BYTES:
+                raise RuntimeError("the video from fal.ai is larger than expected")
+            f.write(chunk)

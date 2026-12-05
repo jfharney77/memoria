@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["MEMORIA_DATA"] = tempfile.mkdtemp(prefix="memoria-test-")
 os.environ["MEMORIA_NO_WORKER"] = "1"
+os.environ["MEMORIA_ALLOWED_HOSTS"] = "testserver,localhost,127.0.0.1"  # TestClient's host
 os.environ.pop("FAL_KEY", None)
 
 

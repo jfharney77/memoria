@@ -23,6 +23,9 @@ ERA_FILTERS = {
 }
 
 
+ENCODE_TIMEOUT = 300  # seconds; a hung ffmpeg must not hold the only worker
+
+
 def _ffmpeg_exe() -> str | None:
     exe = shutil.which("ffmpeg")
     if exe:
@@ -48,9 +51,9 @@ def apply_era(clip_path: str, era: str) -> bool:
     os.close(fd)
     try:
         subprocess.run(
-            [exe, "-y", "-i", clip_path, "-vf", vf,
-             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-an", tmp],
-            check=True, capture_output=True,
+            [exe, "-nostdin", "-y", "-i", clip_path, "-vf", vf,
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-c:a", "copy", tmp],
+            check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=ENCODE_TIMEOUT,
         )
         os.replace(tmp, clip_path)
         return True

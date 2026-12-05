@@ -16,6 +16,21 @@ import pytest
 
 from backend.generation import prompts
 
+
+@pytest.fixture(autouse=True)
+def _finished_takes_look_like_real_ones(request):
+    """Faked takes finish in milliseconds, and the app's ETAs are the mean of recent
+    take times. Give the takes made here a real-looking duration afterwards so tests
+    that run later (in any file order) still see ETAs in whole seconds."""
+    import time
+    start = time.time()
+    yield
+    if "app_module" not in request.fixturenames:
+        return
+    with request.getfixturevalue("app_module").db() as conn:
+        conn.execute("UPDATE clips SET started_at = finished_at - 240 WHERE status='done'"
+                     " AND created_at >= ? AND finished_at - started_at < 1", (start,))
+
 SNAPSHOT = Path(__file__).parent / "snapshots" / "prompts.json"
 SCENE = "snow starts falling outside the window"
 DIRECTIONS = [
@@ -78,8 +93,12 @@ def _fake_capture(calls):
 def test_take_stores_and_shows_its_full_recipe(app_module, client, upload, monkeypatch):
     from backend.generation import video
 
+    from backend.generation import style
+
     calls = []
     monkeypatch.setattr(video, "generate", _fake_capture(calls))
+    # the fake clip is not a video: stand in for ffmpeg, so the era counts as applied
+    monkeypatch.setattr(style, "apply_era", lambda path, era: True)
     photo = upload()
     batch = client.post(f"/api/photos/{photo['id']}/animate", json={
         "scene": SCENE, "directions": DIRECTIONS, "occasion": "Christmas morning",
@@ -97,6 +116,7 @@ def test_take_stores_and_shows_its_full_recipe(app_module, client, upload, monke
         assert r["settings"] == call["settings"]
         assert r["settings"]["width"] == 512 and r["settings"]["num_frames"] == 73
         assert r["era_filter"] and r["reproducible"] is True
+        assert r["era_applied"] is True and r["stepped_down_from"] is None
     assert takes[0]["recipe"]["seed"] != takes[1]["recipe"]["seed"]  # takes differ by seed
     # the kept take carries its recipe into the album
     client.post(f"/api/clips/{takes[0]['id']}/keep")

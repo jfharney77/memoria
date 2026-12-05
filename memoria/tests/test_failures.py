@@ -1,5 +1,6 @@
 """Improvement 2: every failure mode ends in a sentence a non-technical user can act on."""
 import re
+import socket
 import urllib.error
 
 import pytest
@@ -28,7 +29,61 @@ class FakeHTTP(Exception):
         self.code = code
 
 
+# Stand-ins for httpx / fal-client / Pillow exceptions: errors.friendly matches these by
+# class name (anywhere in the MRO), so none of those packages has to be imported.
+class TransportError(Exception):
+    pass
+
+
+class ConnectError(TransportError):
+    pass
+
+
+class TimeoutException(Exception):
+    pass
+
+
+class ReadTimeout(TimeoutException):
+    pass
+
+
+class FalClientTimeoutError(Exception):
+    pass
+
+
+class UnidentifiedImageError(OSError):
+    pass
+
+
+class DecompressionBombError(Exception):
+    pass
+
+
+def _wrapped(inner):
+    try:
+        try:
+            raise inner
+        except Exception as cause:
+            raise RuntimeError("the take could not be made") from cause
+    except RuntimeError as exc:
+        return exc
+
+
 CASES = [
+    (socket.gaierror(-2, "Name or service not known"), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (socket.gaierror(-3, "Temporary failure in name resolution"), LOCAL,
+     "couldn't reach the model download server"),
+    (ConnectError("All connection attempts failed"), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (ReadTimeout("The read operation timed out"), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (TransportError("boom"), LOCAL, "couldn't reach the model download server"),
+    (FalClientTimeoutError("Request timed out"), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (TimeoutError("fal.ai did not finish the take in time"), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (_wrapped(ConnectError("refused")), {"backend": "fal"}, "couldn't reach fal.ai"),
+    (UnidentifiedImageError("cannot identify image file '/x/y.jpg'"), LOCAL, "couldn't read this photo file"),
+    (UnidentifiedImageError("bad header"), {"backend": "fal"}, "couldn't read this photo file"),
+    (OSError("cannot identify image file <_io.BytesIO object>"), LOCAL, "couldn't read this photo file"),
+    (DecompressionBombError("Image size (200000000 pixels) exceeds limit"), LOCAL,
+     "couldn't read this photo file"),
     (_oom(), LOCAL, "ran out of memory"),
     (RuntimeError("CUDA out of memory"), {"backend": "local", "size": "small", "seconds": 3}, "ran out of memory"),
     (OSError(28, "No space left on device"), LOCAL, "disk is full"),
@@ -56,6 +111,18 @@ def test_friendly_message(exc, settings, expect):
     # a sentence with a remedy, not a stack trace
     assert msg.endswith("."), msg
     assert not TECHNICAL.search(msg.replace("FAL_KEY", "").replace("backend/.env", "")), msg
+
+
+def test_real_pillow_and_httpx_errors_are_recognised():
+    """The same, with the real classes where the packages are installed."""
+    import io
+    from PIL import Image, UnidentifiedImageError as RealUnidentified
+    with pytest.raises(RealUnidentified) as caught:
+        Image.open(io.BytesIO(b"this is not an image"))
+    assert "couldn't read this photo file" in errors.friendly(caught.value, LOCAL)
+    httpx = pytest.importorskip("httpx")
+    for exc in (httpx.ConnectError("refused"), httpx.ReadTimeout("slow"), httpx.ConnectTimeout("slow")):
+        assert errors.friendly(exc, {"backend": "fal"}).startswith("Reverie couldn't reach fal.ai.")
 
 
 def test_oom_remedy_names_fewer_heavier_settings():

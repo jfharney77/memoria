@@ -5,6 +5,7 @@ what to try. The raw exception text is kept separately (clips.error_detail) for
 whoever is debugging; it never reaches the UI as the main message.
 """
 import errno
+import socket
 import urllib.error
 
 from backend.generation.video import OutOfVRAM
@@ -14,6 +15,10 @@ INTERRUPTED = ("The computer stopped Reverie while this take was being made. "
 
 GENERIC = ("Something went wrong making this take. Try Imagine again; if it keeps "
            "failing, restart Reverie.")
+
+
+# httpx / fal-client network failures, matched by class name so neither is imported here
+_NETWORK_ERRORS = {"transporterror", "timeoutexception", "falclienttimeouterror"}
 
 
 def _chain(exc: BaseException):
@@ -41,6 +46,7 @@ def friendly(exc: BaseException, settings: dict | None = None) -> str:
     backend = settings.get("backend", "local")
     for e in _chain(exc):
         text = str(e).lower()
+        names = {c.__name__.lower() for c in type(e).__mro__}
         if isinstance(e, OutOfVRAM) or "out of memory" in text:
             return ("Your graphics card ran out of memory making this take. "
                     + _oom_remedy(settings))
@@ -58,7 +64,12 @@ def friendly(exc: BaseException, settings: dict | None = None) -> str:
             if code == 402 or "balance" in text or "credit" in text:
                 return ("The fal.ai account is out of credit. Top it up at fal.ai, "
                         "or choose Sketch to make it on this computer.")
-        if isinstance(e, (urllib.error.URLError, ConnectionError, TimeoutError)):
+        if "unidentifiedimageerror" in names or "decompressionbomb" in "".join(names) \
+                or "cannot identify image" in text:
+            return ("Reverie couldn't read this photo file. Remove the print and add the "
+                    "photo again, saved as a JPG or PNG.")
+        if isinstance(e, (urllib.error.URLError, ConnectionError, TimeoutError, socket.gaierror)) \
+                or names & _NETWORK_ERRORS:
             where = "fal.ai" if backend == "fal" else "the model download server"
             return (f"Reverie couldn't reach {where}. Check the internet connection, "
                     "then try again.")

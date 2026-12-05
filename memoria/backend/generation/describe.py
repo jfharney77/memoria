@@ -23,7 +23,8 @@ SYSTEM = (
 
 def _image_b64(image_path: str, max_side: int = 1024) -> str:
     from PIL import Image
-    img = Image.open(image_path).convert("RGB")
+    from PIL import ImageOps
+    img = ImageOps.exif_transpose(Image.open(image_path)).convert("RGB")
     img.thumbnail((max_side, max_side))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=88)
@@ -52,4 +53,5 @@ def suggest_scene(image_path: str, occasion: str | None = None, era: str | None 
                                  headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=180) as r:
         text = json.load(r).get("response", "")
-    return text.strip().strip('"').splitlines()[0].strip() if text.strip() else ""
+    lines = [l.strip() for l in (text or "").strip().strip('"').splitlines() if l.strip()]
+    return lines[0] if lines else ""
