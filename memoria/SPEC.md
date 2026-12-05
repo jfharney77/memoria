@@ -52,12 +52,16 @@ Goal: make the model better at *your* people and *plausible mundane motion* (can
 
 ### 2.4 Voice cloning (Phase 2) — all fit in 8 GB
 
+> **Update, 2026-12-04.** Chatterbox was retired upstream in August 2026 and `chatterbox-tts` pins older torch/transformers/diffusers, so it can't share the app's environment. `voice.py` is therefore pluggable: `VOICE_BACKEND=f5` (F5-TTS, in-process, CC-BY-NC weights) or `VOICE_BACKEND=command` (any engine in its own virtualenv). Qwen3-TTS's package also pins an older transformers. The list below is kept as originally written.
+
 - **Chatterbox / Chatterbox-Turbo** (Resemble AI, MIT) — ~4 GB VRAM, zero-shot cloning from a short sample, current community favorite for quality. **Default.**
 - **XTTS v2** — 4 GB, 6-second sample cloning, huge ecosystem, but abandoned upstream.
 - **F5-TTS** — best prosody on long lines; a bit more setup.
 - **Qwen3-TTS (0.6B/1.7B)** — 3-second cloning, multilingual, and the base models are explicitly designed for fine-tuning if you want a per-person fine-tuned voice.
 
 ### 2.5 Scene ambience (Phase 3)
+
+> **Update, 2026-12-04.** `audio.py` implements three backends: Stable Audio Open 1.0 through diffusers (text-to-audio; gated on Hugging Face, needs `torchsde`), MMAudio from its own checkout (no pip package; its `numpy<2.1` pin conflicts with this environment), and MMAudio on fal.ai (`fal-ai/mmaudio-v2`). Stable Audio Open Small is not loadable through diffusers. Stable Audio 3 small-sfx (May 2026) looks promising but needs a local conversion step and is unverified here.
 
 - **MMAudio** (Sony AI) — video-to-audio: give it the generated clip (plus an optional text prompt like "beach, gulls, evening") and it produces synchronized ambient sound. Has an official ≤8 GB VRAM mode. **Default**, because syncing to the video beats text-only generation.
 - **Stable Audio Open / Open Small** — text-to-audio up to 47s, good for pure ambience beds; Small runs almost anywhere.
