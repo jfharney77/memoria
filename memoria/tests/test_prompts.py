@@ -41,6 +41,18 @@ ERAS = [None, *prompts.ERAS]
 OCCASIONS = [None, *prompts.OCCASIONS]
 
 
+# SCENE + DIRECTIONS as the compiler joins them, and as the model is given them
+COMPILED_DIRECTED = ('Mom looks up from the presents and smiles. Mom says "Merry Christmas". '
+                     "Danny, 7 tears the paper off a box. snow starts falling outside the window")
+BODY_DIRECTED = ('Mom looks up from the presents and smiles. Mom says "Merry Christmas". '
+                 "Danny, 7 tears the paper off a box. Snow starts falling outside the window.")
+
+
+def _sentence(fragment):
+    """A compiler fragment as the model gets it: capital first letter, full stop."""
+    return fragment[0].upper() + fragment[1:] + "."
+
+
 def _key(era, occasion):
     return f"{era or '(no era)'} | {occasion or '(no occasion)'}"
 
@@ -72,10 +84,109 @@ def test_compiled_prompts_match_golden_snapshot():
 @pytest.mark.parametrize("era", prompts.ERAS)
 @pytest.mark.parametrize("occasion", prompts.OCCASIONS)
 def test_every_pack_and_era_reaches_the_prompt(era, occasion):
+    from backend.generation import video
+
     r = prompts.recipe(SCENE, DIRECTIONS, occasion, era)
-    assert prompts.OCCASIONS[occasion]["motion"] in r["prompt"]
-    assert prompts.ERAS[era] in r["prompt"]
-    assert r["prompt"].startswith(r["compiled_prompt"])
+    motion, look = prompts.OCCASIONS[occasion]["motion"], prompts.ERAS[era]
+    # the compiled prompt keeps its form: lower-case fragments joined with ". ", era last
+    assert r["compiled_prompt"] == f"{COMPILED_DIRECTED}. {motion}. {look}"
+    assert r["compiled_prompt"] == prompts.compile(SCENE, DIRECTIONS, occasion, era)
+    # the model gets sentences: the occasion in the body, the era's look after what stays put
+    prompt = r["prompt"]
+    assert _sentence(motion) in prompt and _sentence(look) in prompt
+    assert prompt.count(_sentence(motion)) == prompt.count(_sentence(look)) == 1
+    assert prompt.count(video.STAY_PUT) == 1
+    assert prompt.index(_sentence(motion)) < prompt.index(video.STAY_PUT) < prompt.index(_sentence(look))
+    assert prompt.endswith(f"{video.STAY_PUT} {_sentence(look)} {video.CLOSING}")
+    assert prompt == f"{BODY_DIRECTED} {_sentence(motion)} {video.STAY_PUT} {_sentence(look)} {video.CLOSING}"
+    assert not prompt.startswith(r["compiled_prompt"])
+
+
+# ------------------------------------------------- how the model's prompt is put together
+
+def test_build_prompt_capitalises_every_sentence_of_the_body():
+    from backend.generation import video
+
+    out = video.build_prompt("she waves. the dog barks! is it snowing? and then… he laughs")
+    assert out == ("She waves. The dog barks! Is it snowing? And then… He laughs. "
+                   f"{video.DEFAULT_MOTION_PROMPT}")
+    # only the first letter of a sentence changes: names, commas and quotes are left alone
+    assert video.build_prompt('danny, 7 tears the paper. Mom says "merry Christmas"') == \
+        f'Danny, 7 tears the paper. Mom says "merry Christmas". {video.DEFAULT_MOTION_PROMPT}'
+    assert video.build_prompt("  she waves \n") == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
+
+
+@pytest.mark.parametrize("ending", [".", "!", "?", "…"])
+def test_build_prompt_does_not_double_the_full_stop(ending):
+    from backend.generation import video
+
+    out = video.build_prompt(f"she waves{ending}", "warm slide film look.")
+    assert out == f"She waves{ending} {video.STAY_PUT} Warm slide film look. {video.CLOSING}"
+    for doubled in ("..", "!.", "?.", "…."):
+        assert doubled not in out
+
+
+def test_build_prompt_with_nothing_directed_is_the_bare_prompt_with_the_look_before_the_closing():
+    from backend.generation import video
+
+    assert video.build_prompt("") == video.BARE_MOTION_PROMPT
+    assert video.build_prompt("", "") == video.BARE_MOTION_PROMPT
+    assert video.BARE_MOTION_PROMPT.endswith(f" {video.CLOSING}")
+    bare = video.BARE_MOTION_PROMPT[:-len(video.CLOSING)].rstrip()
+    assert video.build_prompt("  ", "faded 1980s print, washed color") == \
+        f"{bare} Faded 1980s print, washed color. {video.CLOSING}"
+    assert video.STAY_PUT not in video.build_prompt("", "faded 1980s print")  # there is no "else"
+
+
+def test_build_prompt_order_is_body_then_stay_put_then_look_then_closing():
+    from backend.generation import video
+
+    assert video.DEFAULT_MOTION_PROMPT == f"{video.STAY_PUT} {video.CLOSING}"
+    assert video.build_prompt("she waves") == f"She waves. {video.DEFAULT_MOTION_PROMPT}"
+    out = video.build_prompt("she waves", "deep grain")
+    assert out == f"She waves. {video.STAY_PUT} Deep grain. {video.CLOSING}"
+    places = [out.index(part) for part in ("She waves.", video.STAY_PUT, "Deep grain.", video.CLOSING)]
+    assert places == sorted(places) and places[0] == 0 and out.endswith(video.CLOSING)
+
+
+@pytest.mark.parametrize("era", ERAS)
+def test_recipe_keeps_the_era_in_the_compiled_prompt_and_moves_it_last_for_the_model(era):
+    from backend.generation import video
+
+    r = prompts.recipe(SCENE, DIRECTIONS, None, era)
+    look = prompts.ERAS.get(era, "")
+    assert r["compiled_prompt"] == COMPILED_DIRECTED + (f". {look}" if look else "")
+    assert r["prompt"] == video.build_prompt(COMPILED_DIRECTED, look)
+    assert r["prompt"] == (f"{BODY_DIRECTED} {video.STAY_PUT} "
+                           f"{_sentence(look) + ' ' if look else ''}{video.CLOSING}")
+    assert r["negative_prompt"] == video.DEFAULT_NEGATIVE_PROMPT
+
+
+def test_recipe_with_only_an_era_is_the_bare_prompt_with_the_look():
+    from backend.generation import video
+
+    r = prompts.recipe(era="90s camcorder")
+    assert r["compiled_prompt"] == "1990s camcorder footage, tape softness"
+    assert r["prompt"] == video.build_prompt("", "1990s camcorder footage, tape softness")
+    assert r["prompt"].endswith(f"tripod. 1990s camcorder footage, tape softness. {video.CLOSING}")
+    assert prompts.recipe() == {"compiled_prompt": "", "prompt": video.BARE_MOTION_PROMPT,
+                                "negative_prompt": video.DEFAULT_NEGATIVE_PROMPT}
+
+
+def test_a_spoken_line_is_still_in_the_prompt_word_for_word():
+    from backend.generation import video
+
+    r = prompts.recipe(SCENE, DIRECTIONS, "Christmas morning", "90s camcorder")
+    assert 'Mom says "Merry Christmas".' in r["prompt"]
+    assert r["prompt"].index('Mom says "Merry Christmas".') < r["prompt"].index(video.STAY_PUT)
+    # a line with nobody named, and nothing else directed
+    spoken = prompts.recipe(directions=[{"name": "", "action": "", "line": "Look at that"}])
+    assert spoken["compiled_prompt"] == 'someone says "Look at that"'
+    assert spoken["prompt"] == f'Someone says "Look at that". {video.DEFAULT_MOTION_PROMPT}'
+    # a line of several sentences keeps every word (sentence capitals aside)
+    two = prompts.recipe(directions=[{"name": "Gran", "action": "", "line": "Oh! look at that"}])
+    assert two["compiled_prompt"] == 'Gran says "Oh! look at that"'
+    assert 'gran says "oh! look at that".' in two["prompt"].lower()
 
 
 # ---------------------------------------------------------- reproducibility
@@ -170,4 +281,5 @@ def test_legacy_take_without_recipe_is_marked_not_reproducible(app_module, clien
         conn.execute("INSERT INTO clips (id, photo_id, prompt, status, created_at) VALUES (?,?,?,?,?)",
                      ("legacyclip1", photo["id"], "a wave", "done", 1.0))
     r = client.get("/api/clips/legacyclip1").json()["recipe"]
-    assert r["prompt"].startswith("a wave. ") and r["reproducible"] is False
+    from backend.generation import video
+    assert r["prompt"] == f"A wave. {video.DEFAULT_MOTION_PROMPT}" and r["reproducible"] is False

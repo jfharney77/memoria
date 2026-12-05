@@ -72,8 +72,10 @@ def recipe(scene: str = "", directions: list | None = None,
     from backend.generation.video import DEFAULT_NEGATIVE_PROMPT, build_prompt
 
     compiled = compile(scene, directions, occasion, era) or fallback
+    # The model gets the era's look last, after the stay-put sentences (see video.STAY_PUT).
+    body = compile(scene, directions, occasion) or fallback
     return {
         "compiled_prompt": compiled,
-        "prompt": build_prompt(compiled),
+        "prompt": build_prompt(body, ERAS.get(era, "")),
         "negative_prompt": DEFAULT_NEGATIVE_PROMPT,
     }
