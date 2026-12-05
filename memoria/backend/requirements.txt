@@ -13,5 +13,6 @@ protobuf
 imageio[ffmpeg]
 # cloud backend (optional)
 fal-client
-# phase 2 (optional)
-# chatterbox-tts
+# sound (optional; see backend/generation/audio.py and voice.py for setup)
+# torchsde       # AMBIENCE_BACKEND=stable-audio
+# f5-tts         # VOICE_BACKEND=f5
