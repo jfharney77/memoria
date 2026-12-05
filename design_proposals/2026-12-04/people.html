@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal — The Who · Reverie</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../memoria/frontend/tokens.css">
+<style>
+/* ---- shared:start — Reverie pieces copied from memoria/frontend/index.html, then proposal scaffolding ---- */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
+  color:var(--text);font-family:var(--font-ui)}
+.serif{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono)}
+.hand{font-family:var(--font-hand)}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--input-edge);
+  border-radius:var(--radius-8);padding:10px 12px;font-family:var(--font-ui);font-size:var(--type-14);outline:none}
+textarea{min-height:52px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--safelight)}
+button{font-family:var(--font-ui);cursor:pointer}
+button:focus-visible{outline:2px solid var(--safelight);outline-offset:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
+.wordmark span{color:var(--safelight)}
+.tagline{font-family:var(--font-hand);font-size:var(--type-24);color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px var(--gutter) 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:var(--font-mono);font-size:var(--type-12);letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:var(--radius-8) var(--radius-8) 0 0;background:var(--raised);color:var(--muted-warm);
+  border:1px solid var(--input-edge);border-bottom:none;white-space:nowrap}
+.tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;border:none;transform:translateY(1px)}
+.tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
+.grid{padding:0 var(--gutter) 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+.print{position:relative}
+.paper{background:var(--paper);padding:var(--print-pad);box-shadow:var(--shadow-print);position:relative}
+.print.tender{opacity:.85}
+.print.tender .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;background:var(--tape);
+  box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;justify-content:center;
+  font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+.badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);letter-spacing:.12em;
+  padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
+.badge.live{color:var(--safelight)}
+.badge.live .dot{animation:pulse var(--pulse-period) infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
+.caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
+.empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);font-family:var(--font-hand);font-size:var(--type-26)}
+.toast{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);border:1px solid var(--kraft);
+  border-radius:var(--radius-8);padding:12px 22px;font-family:var(--font-mono);font-size:var(--type-12);color:var(--text);
+  box-shadow:var(--shadow-toast);z-index:80;white-space:nowrap}
+
+.direct-header{padding:34px var(--gutter) 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:var(--font-mono);font-size:var(--type-12);color:var(--kraft);letter-spacing:.08em;background:none;border:none;padding:0}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--column-gap);padding:0 var(--gutter) 60px;align-items:start}
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:var(--shadow-direct-print);position:relative}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+  padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta);letter-spacing:.1em}
+.paper-foot span+span{letter-spacing:.08em}
+.face{box-sizing:content-box;position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);z-index:2;background:none;padding:0}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
+.face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font-size:var(--type-10);letter-spacing:.08em;background:var(--chip-scrim);color:var(--text);padding:3px 8px;border-radius:var(--radius-4)}
+.face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
+.controls{display:flex;flex-direction:column;gap:var(--controls-gap)}
+.hint-card{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:18px 20px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:var(--card-pad)}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:var(--card-pad)}
+.label{display:block;font-size:var(--type-13);color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:var(--type-13);font-weight:500;border:1px solid var(--input-edge);background:var(--surface);color:var(--text-dim);
+  border-radius:var(--radius-pill);padding:7px 15px}
+.chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:16px 18px;text-align:left;color:var(--text);width:100%}
+.engine-card.on{background:var(--raised);border-color:var(--safelight)}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);padding:15px 24px;
+  font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
+.dev-bar{height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight)}
+.keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
+.keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
+.keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:var(--radius-8);color:var(--text-dim);
+  font-size:var(--type-14);font-weight:500;padding:11px 20px}
+.modal-scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:70}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
+.modal.wide{max-width:640px}
+.modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
+.modal-body{font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px}
+.modal-body b{color:var(--text);font-weight:600}
+.modal-actions{display:flex;gap:12px;flex-wrap:wrap}
+
+/* mono text links: in the app these are <span>s; here they are real buttons */
+.link-btn{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--faint);background:none;border:none;padding:0;text-transform:uppercase}
+.link-btn.kraft{color:var(--kraft)}
+.link-btn.dim{color:var(--muted)}
+.link-row{margin-top:10px;display:flex;gap:18px;flex-wrap:wrap}
+
+/* striped photo placeholders, as in the prototype; the stripe colours are the prototype's sample-photo data */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ph span{font-family:var(--font-mono);font-size:var(--type-11);color:var(--text);opacity:.72;text-align:center;padding:0 12px;position:relative;z-index:1}
+.direct-photo .ph span{transform:translateY(110px)}
+.ph-xmas{background:repeating-linear-gradient(45deg,#6B4F35 0 14px,#5C4430 14px 28px)}
+.ph-ball{background:repeating-linear-gradient(45deg,#4E5D45 0 14px,#43523C 14px 28px)}
+.ph-lake{background:repeating-linear-gradient(45deg,#5C6E75 0 14px,#51636A 14px 28px)}
+.ph-gran{background:repeating-linear-gradient(45deg,#544A3E 0 14px,#4B4238 14px 28px)}
+.ph-bday{background:repeating-linear-gradient(45deg,#7A5F4A 0 14px,#6D5542 14px 28px)}
+.ph-school{background:repeating-linear-gradient(45deg,#4A4E63 0 14px,#414458 14px 28px)}
+
+/* proposal scaffolding: banner, frames, notes */
+.proposal-banner{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.14em;color:var(--kraft);
+  padding:9px var(--gutter);border-bottom:1px solid var(--edge);background:var(--bg);display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.proposal-banner span+span{color:var(--faint)}
+.prop-head{padding:34px var(--gutter) 6px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.prop-head h1{font-family:var(--font-display);font-weight:400;font-size:var(--type-26);margin:0}
+.prop-head .hand{font-size:var(--type-22);color:var(--kraft)}
+.prop-intro{padding:0 var(--gutter);font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:860px;margin:0}
+.block{padding:40px var(--gutter) 0}
+.block:last-of-type{padding-bottom:70px}
+.frame-label{font-family:var(--font-mono);font-size:var(--type-11);letter-spacing:.1em;color:var(--kraft)}
+.frame-label i{font-style:normal;color:var(--muted)}
+.frame-note{font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;max-width:860px;margin:6px 0 16px}
+.frame-note b{color:var(--text-dim);font-weight:600}
+.row{display:grid;gap:var(--column-gap);align-items:start}
+.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.screen{position:relative;border:1px solid var(--edge);border-radius:var(--radius-12);overflow:hidden;
+  background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%)}
+.screen.pad{padding:26px}
+.fork-tag{display:inline-block;font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;padding:3px 9px;
+  border-radius:var(--radius-4);border:1px solid var(--input-edge);color:var(--muted-warm);margin-right:8px}
+.fork-tag.rec{border-color:var(--kraft);color:var(--kraft)}
+.open-q{border:1px dashed var(--kraft);border-radius:var(--radius-10);padding:14px 18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;max-width:860px}
+.open-q .mono{font-size:var(--type-10);letter-spacing:.12em;color:var(--kraft);display:block;margin-bottom:6px}
+/* ---- shared:end ---- */
+
+/* ---- the who ---- */
+.direct-left{padding:0 0 0 var(--gutter)}
+.name-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.small-note{font-size:var(--type-12);color:var(--muted);line-height:1.5;margin-top:8px}
+.card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:12px}
+.card-head .serif{font-size:var(--type-17);color:var(--person-name)}
+.who-doors{margin-left:auto;display:flex;gap:22px;align-self:center}
+.who-doors .link-btn{font-size:var(--type-12);color:var(--kraft)}
+.who-intro{padding:0 var(--gutter) 26px;font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:720px}
+.who-grid{padding:0 var(--gutter) 30px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--controls-gap) var(--column-gap)}
+.who{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start}
+.who-face{background:var(--paper);padding:5px 5px 14px;box-shadow:var(--shadow-print-tender);width:84px;transform:rotate(-1.5deg)}
+.who-face div{position:relative;aspect-ratio:1/1;overflow:hidden}
+.who-name{font-family:var(--font-display);font-size:var(--type-17);color:var(--person-name)}
+.who-count{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);margin:4px 0 12px}
+.voice-state{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--text-dim);margin-bottom:6px}
+.voice-state.on .dot{color:var(--kraft)}
+.voice-state.off{color:var(--muted)}
+.consent-line{font-family:var(--font-hand);font-size:var(--type-20);color:var(--kraft);line-height:1.2;margin-bottom:10px}
+.who-say{font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:12px}
+.who-foot{padding:0 var(--gutter) 44px;font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--faint)}
+.stage{min-height:420px;padding:26px 0}
+.stage .modal-scrim{position:relative;inset:auto;background:none;min-height:100%}
+.stage{background:var(--scrim)}
+.choice{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-10);
+  padding:12px 14px;color:var(--text);font-size:var(--type-14);font-weight:500;margin-bottom:8px}
+.choice small{display:block;font-weight:400;font-size:var(--type-12-5);color:var(--muted-warm);line-height:1.5;margin-top:2px}
+.choice.on{background:var(--bg);border-color:var(--safelight)}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.statement{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px;margin-bottom:16px}
+.statement .mono{font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);display:block;margin-bottom:4px}
+.statement .hand{font-size:var(--type-22);color:var(--kraft);line-height:1.2}
+.file-row{display:flex;align-items:center;gap:14px;margin-bottom:6px;flex-wrap:wrap}
+.file-row .mono{font-size:var(--type-11);color:var(--text-dim);letter-spacing:.05em}
+.check-row{display:flex;align-items:flex-start;gap:10px;margin:16px 0 18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5}
+.check-row input{accent-color:var(--safelight);margin:3px 0 0;width:15px;height:15px;flex-shrink:0}
+.recipe{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0 0 18px;align-items:baseline}
+.recipe dt{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);white-space:nowrap}
+.recipe dd{margin:0;font-size:var(--type-13);color:var(--text-dim);line-height:1.5}
+.step{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;color:var(--muted);margin-bottom:8px}
+</style>
+</head>
+<body>
+<div class="proposal-banner"><span>PROPOSAL — not in the design handoff, not built</span><span>THE WHO · 2026-12-04 · FOR THE OWNER OR THE DESIGNER TO APPROVE</span></div>
+
+<div class="prop-head"><h1>The Who</h1><span class="hand">the people in the shoebox, and who agreed to be heard</span></div>
+<p class="prop-intro">Three things the app has no screen for: giving a face a name, seeing everyone who has been named, and adding a person's voice with a record of their consent. The spec's rule is the spine of this proposal: a voice is only for a person who agreed to it. Where the rule does not reach, the mockup shows the cautious choice and marks the question as open.</p>
+
+<!-- ============ 1 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 1 <i>· NAMING A FACE, ON THE DIRECT SCREEN</i></div>
+  <p class="frame-note">A face Reverie found but nobody has named asks WHO IS THIS? instead of showing "Person 2". Tapping it opens the usual person card, with the name asked first: pick someone already named, or write a new name. Naming is optional, and you can direct an unnamed person. Reverie does not recognise faces from one photo to the next; the card says so.</p>
+  <div class="screen">
+    <header class="direct-header">
+      <button class="crumb">← THE SHOEBOX</button>
+      <div class="serif" style="font-size:var(--type-26)">Direct this memory</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">the year of the train set</div>
+    </header>
+    <div class="direct-grid">
+      <div>
+        <div class="direct-paper">
+          <div class="direct-photo"><div class="ph ph-xmas"><span>photo: christmas morning, tree + kids</span></div>
+            <button class="face" style="left:16%;top:20%;width:17%;height:22%" aria-label="Direct Mom"><span class="face-chip">Mom</span></button>
+            <button class="face on" style="left:57%;top:36%;width:15%;height:19%" aria-label="Name this person"><span class="face-chip">WHO IS THIS?</span></button>
+          </div>
+          <div class="paper-foot"><span>90S CAMCORDER · DEC '98</span><span>the original is never modified</span></div>
+        </div>
+        <div class="mono" style="margin-top:14px;font-size:var(--type-11);color:var(--muted);letter-spacing:.05em">tap a face to direct that person · the style preview updates with the era</div>
+      </div>
+      <div class="controls">
+        <div>
+          <div class="sect">BEFORE A NAME</div>
+          <div class="person-card">
+            <div class="card-head"><span class="serif">Who is this?</span><button class="link-btn dim">Clear</button></div>
+            <div class="name-chips" role="group" aria-label="People already named">
+              <button class="chip">Mom</button><button class="chip">Dad</button><button class="chip">Aunt June</button><button class="chip">Grandma</button>
+            </div>
+            <input type="text" placeholder="or write a name, e.g. Danny, 7" aria-label="A new name">
+            <div class="small-note">Reverie doesn't recognise faces. A name is only what you write here, and it stays on this computer. <button class="link-btn kraft">Leave unnamed</button></div>
+          </div>
+        </div>
+        <div>
+          <div class="sect">AFTER A NAME</div>
+          <div class="person-card">
+            <div class="card-head"><span class="serif">Danny, 7</span><span style="display:flex;gap:16px"><button class="link-btn dim">Rename</button><button class="link-btn dim">Clear</button></span></div>
+            <label class="label" for="act">What does Danny do next?</label>
+            <textarea id="act" placeholder="e.g. looks up and smiles at the camera"></textarea>
+            <div class="small-note">The line field follows, as proposed in voices-in-direct.html.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 2 <i>· THE WHO: EVERYONE NAMED, AND WHETHER A VOICE IS ON FILE</i></div>
+  <p class="frame-note">Reached from a quiet link at the right of the album header (shown first). Each person is a card: a face from one of their photos, their name, how many photos they are in, and the state of their voice in plain words. A voice on file shows its consent in handwriting, the way a note would be written on the back of a print.</p>
+  <div class="screen" style="margin-bottom:var(--controls-gap)">
+    <header class="attic-header" style="padding-bottom:26px">
+      <div class="wordmark">Reverie<span>.</span></div>
+      <div class="tagline">the shoebox from the attic</div>
+      <div class="who-doors"><button class="link-btn" aria-label="Open The Who, the people in the shoebox">The Who</button></div>
+    </header>
+  </div>
+  <div class="screen">
+    <header class="direct-header">
+      <button class="crumb">← THE SHOEBOX</button>
+      <div class="serif" style="font-size:var(--type-26)">The Who</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">the people in the shoebox</div>
+    </header>
+    <div class="who-intro">A voice lets someone speak the short lines you write for them. Reverie only keeps a voice for a person who agreed to it, with a note of who said yes and when. Everyone else is seen and not heard.</div>
+    <div class="who-grid">
+      <div class="card who">
+        <div class="who-face"><div><div class="ph ph-xmas"></div></div></div>
+        <div>
+          <div class="who-name">Mom</div>
+          <div class="who-count">IN 4 PHOTOS</div>
+          <div class="voice-state on"><span class="dot">●</span> VOICE ON FILE · 22 S RECORDING</div>
+          <div class="consent-line">Mom said yes, in person, 3 Dec 2026.</div>
+          <button class="link-btn kraft" aria-label="See Mom's consent and how to withdraw the voice">Consent and withdrawal</button>
+        </div>
+      </div>
+      <div class="card who">
+        <div class="who-face" style="transform:rotate(1.2deg)"><div><div class="ph ph-ball"></div></div></div>
+        <div>
+          <div class="who-name">Dad</div>
+          <div class="who-count">IN 3 PHOTOS</div>
+          <div class="voice-state off">NO VOICE ON FILE</div>
+          <div class="who-say">Lines you write for Dad stay silent.</div>
+          <button class="secondary" aria-label="Add a voice for Dad">Add a voice</button>
+        </div>
+      </div>
+      <div class="card who">
+        <div class="who-face" style="transform:rotate(.8deg)"><div><div class="ph ph-gran"></div></div></div>
+        <div>
+          <div class="who-name">Grandma</div>
+          <div class="who-count">IN 1 PHOTO</div>
+          <div class="voice-state off">NO VOICE · CAN'T BE ASKED</div>
+          <div class="who-say">Grandma's lines stay silent. Reverie keeps a voice only for someone who said yes.</div>
+          <button class="link-btn dim" aria-label="Change the answer for Grandma">Change this</button>
+        </div>
+      </div>
+      <div class="card who">
+        <div class="who-face"><div><div class="ph ph-bday"></div></div></div>
+        <div>
+          <div class="who-name">Danny, 7</div>
+          <div class="who-count">IN 2 PHOTOS</div>
+          <div class="voice-state off">NO VOICE ON FILE</div>
+          <div class="who-say">Lines you write for Danny stay silent.</div>
+          <button class="secondary" aria-label="Add a voice for Danny">Add a voice</button>
+        </div>
+      </div>
+    </div>
+    <div class="who-foot">2 FACES ARE NOT NAMED YET · NAME THEM FROM THEIR PHOTOS</div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 3 <i>· NOBODY NAMED YET, AND NO VOICE MODEL ON THIS COMPUTER</i></div>
+  <p class="frame-note">Left: the empty state points back to the photos, where naming happens. Right: when no voice model is set up (the app's default), the page says so once at the top, so "voice on file" is never read as "will be heard".</p>
+  <div class="row cols-2">
+    <div class="screen">
+      <header class="direct-header">
+        <button class="crumb">← THE SHOEBOX</button>
+        <div class="serif" style="font-size:var(--type-26)">The Who</div>
+      </header>
+      <div class="empty" style="padding:40px 20px 70px">Nobody is named yet. Open a photo and tap a face.</div>
+    </div>
+    <div class="screen">
+      <header class="direct-header">
+        <button class="crumb">← THE SHOEBOX</button>
+        <div class="serif" style="font-size:var(--type-26)">The Who</div>
+      </header>
+      <div style="padding:0 var(--gutter) 40px">
+        <div class="preflight">No voice model is set up on this computer, so every line stays silent for now. Voices you add are kept, and will be used once a model is set up.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 4 <i>· ADDING A VOICE: THE CONSENT STEP</i></div>
+  <p class="frame-note">Two quiet modals. The first says what a voice is used for and asks the one question that matters. The second records the answer. <span class="fork-tag rec">A · RECOMMENDED</span>Who, when and how are separate fields, and Reverie writes the sentence that is kept, so the record always holds a name and a date. <span class="fork-tag">B</span>One free sentence, which is what the app stores today. It is simpler, but "ok" would pass.</p>
+  <div class="row cols-2">
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Step 1</b>: what this is, and the question</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal wide" role="dialog" aria-labelledby="p1">
+          <div class="step">ADDING A VOICE · 1 OF 2</div>
+          <div class="modal-title" id="p1">Before adding Dad's voice</div>
+          <div class="modal-body" style="margin-bottom:10px">A voice lets Dad speak the short lines you write for them, in imaginings made in this shoebox. It is an imagining like the rest: Dad never said those words.</div>
+          <div class="modal-body">The recording stays on this computer. Reverie does not send it anywhere, and it can be withdrawn whenever Dad or you want.</div>
+          <div class="label" id="q1">Has Dad agreed to this?</div>
+          <div role="radiogroup" aria-labelledby="q1" style="margin-bottom:10px">
+            <button class="choice on" role="radio" aria-checked="true">Yes, Dad said yes<small>You asked, and they agreed to their voice speaking lines you write.</small></button>
+            <button class="choice" role="radio" aria-checked="false">This is my own voice<small>You are the person in the photo.</small></button>
+            <button class="choice" role="radio" aria-checked="false">Dad can't be asked<small>They have died, or can't give an answer.</small></button>
+          </div>
+          <div class="modal-actions">
+            <button class="keep-btn ready">Continue</button>
+            <button class="secondary">Not now</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Step 2</b> (A, recommended): who agreed, when, and the recording</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal wide" role="dialog" aria-labelledby="p2">
+          <div class="step">ADDING A VOICE · 2 OF 2</div>
+          <div class="modal-title" id="p2">Who agreed, and when</div>
+          <div class="field-row">
+            <div><label class="label" for="who">Who said yes</label><input type="text" id="who" value="Dad"></div>
+            <div><label class="label" for="when">When</label><input type="text" id="when" value="3 Dec 2026"></div>
+          </div>
+          <label class="label" for="how">How they said it <span style="color:var(--faint)">(optional)</span></label>
+          <input type="text" id="how" value="on the phone" style="margin-bottom:14px">
+          <div class="statement"><span class="mono">KEPT WITH THE RECORDING</span><span class="hand">Dad said yes, on the phone, 3 Dec 2026.</span></div>
+          <div class="label">The recording</div>
+          <div class="file-row"><button class="secondary">Choose a recording</button><span class="mono">dad-reading-aloud.m4a · 24 s</span></div>
+          <div class="small-note">Between 5 seconds and a minute of Dad speaking; 10 to 30 seconds is plenty. WAV, MP3, M4A or FLAC. Best is something they recorded for this, not a message they never knew would be used.</div>
+          <label class="check-row"><input type="checkbox" checked><span>Dad knows this recording will be used to speak lines I write.</span></label>
+          <div class="modal-actions">
+            <button class="keep-btn ready">Keep this voice</button>
+            <button class="secondary">Back</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Step 2</b> (B): one sentence, as the app stores it today</div>
+      <div class="screen stage" style="min-height:0">
+        <div class="modal-scrim"><div class="modal wide" role="dialog" aria-labelledby="p3">
+          <div class="step">ADDING A VOICE · 2 OF 2</div>
+          <div class="modal-title" id="p3">Who agreed, and when</div>
+          <label class="label" for="free">Write who said yes, and when</label>
+          <input type="text" id="free" placeholder="e.g. Dad said yes on the phone, 3 Dec 2026" style="margin-bottom:14px">
+          <div class="file-row" style="margin-bottom:18px"><button class="secondary">Choose a recording</button><span class="mono" style="color:var(--muted)">5 seconds to a minute</span></div>
+          <div class="modal-actions">
+            <button class="keep-btn waiting" disabled>Write who agreed first</button>
+            <button class="secondary">Back</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>After</b>: back on The Who</div>
+      <div class="screen" style="min-height:300px;padding:26px">
+        <div class="card who">
+          <div class="who-face" style="transform:rotate(1.2deg)"><div><div class="ph ph-ball"></div></div></div>
+          <div>
+            <div class="who-name">Dad</div>
+            <div class="who-count">IN 3 PHOTOS</div>
+            <div class="voice-state on"><span class="dot">●</span> VOICE ON FILE · 24 S RECORDING</div>
+            <div class="consent-line">Dad said yes, on the phone, 3 Dec 2026.</div>
+            <button class="link-btn kraft">Consent and withdrawal</button>
+          </div>
+        </div>
+        <div class="toast" role="status" style="bottom:20px">Dad's voice is kept, with the note of their yes.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 5 <i>· SOMEONE WHO HAS DIED, OR CAN'T BE ASKED</i></div>
+  <p class="frame-note">The cautious option, shown because the written rule only covers people who can agree. Choosing "can't be asked" ends the flow: no recording is taken, and the person's card says why in one line (frame 2, Grandma). Nothing is taken away from directing them.</p>
+  <div class="row cols-2">
+    <div class="screen stage" style="min-height:0">
+      <div class="modal-scrim"><div class="modal wide" role="dialog" aria-labelledby="p4">
+        <div class="modal-title" id="p4">Grandma will be seen, not heard</div>
+        <div class="modal-body" style="margin-bottom:10px">Reverie keeps a voice only when the person has said yes to it, and it doesn't take a yes from anyone else on their behalf. So no recording of Grandma is kept.</div>
+        <div class="modal-body">You can still direct what Grandma does. A line you write for them still shapes the moment; it just isn't spoken.</div>
+        <div class="modal-actions">
+          <button class="keep-btn ready">All right</button>
+          <button class="secondary">Back</button>
+        </div>
+      </div></div>
+    </div>
+    <div>
+      <div class="open-q" style="margin-bottom:var(--controls-gap)"><span class="mono">OPEN QUESTION · FOR THE OWNER, NOT DECIDED HERE</span>The spec says not to clone the voice of someone who hasn't agreed. It does not say what to do when the person can no longer be asked, and the design brief was not available to check (it is not in the repository). For many families this is the voice they most want to hear. The mockup shows the strict reading. The alternatives are a yes the person gave while living, recorded as such, or a decision by the family, recorded with the names of those who made it. Either would need its own wording and its own screen.</div>
+      <div class="open-q"><span class="mono">OPEN QUESTION · CHILDREN</span>"Danny, 7" cannot agree alone. The "Who said yes" field accepts two names ("Danny and their dad"), but whether a parent's yes is enough, and what happens when Danny is older, is for the owner to settle.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 6 <i>· THE CONSENT ON FILE, AND WITHDRAWING IT</i></div>
+  <p class="frame-note">"Consent and withdrawal" opens the record in the same two-column form as a take's recipe. Withdrawing deletes the recording at once. The modal is honest about the one thing it does not undo: imaginings already made keep the sound they have, and it says how many there are.</p>
+  <div class="row cols-2">
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>The record</b></div>
+      <div class="screen stage" style="min-height:0">
+        <div class="modal-scrim"><div class="modal wide" role="dialog" aria-labelledby="p5">
+          <div class="modal-title" id="p5">Mom's voice</div>
+          <dl class="recipe">
+            <dt>WHO AGREED</dt><dd>Mom</dd>
+            <dt>WHEN</dt><dd>3 Dec 2026, in person</dd>
+            <dt>RECORDING</dt><dd>22 seconds, added 3 Dec 2026. Kept on this computer and never sent anywhere. It can't be played or downloaded from this page.</dd>
+            <dt>USED IN</dt><dd>3 imaginings, on 2 prints</dd>
+            <dt>TO WITHDRAW</dt><dd>If Mom changes their mind, withdraw the voice here. The recording is deleted straight away and no new line is spoken in it.</dd>
+          </dl>
+          <div class="modal-actions">
+            <button class="secondary">Withdraw this voice</button>
+            <button class="secondary">Close</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Withdrawing</b></div>
+      <div class="screen stage" style="min-height:0">
+        <div class="modal-scrim"><div class="modal" style="max-width:440px" role="dialog" aria-labelledby="p6">
+          <div class="modal-title" id="p6">Withdraw Mom's voice?</div>
+          <div class="modal-body" style="margin-bottom:10px">The recording is deleted from this computer now. Lines you write for Mom will stay silent from here on.</div>
+          <div class="modal-body"><b>3 imaginings already speak in Mom's voice.</b> They keep their sound unless you discard them from their prints.</div>
+          <div class="modal-actions">
+            <button class="secondary">Withdraw and delete the recording</button>
+            <button class="keep-btn ready">Leave it</button>
+          </div>
+        </div></div>
+      </div>
+      <div class="screen" style="min-height:96px;margin-top:var(--controls-gap)">
+        <div class="toast" role="status" style="bottom:30px">Mom's voice is withdrawn. The recording is deleted.</div>
+      </div>
+    </div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal — Tender · Reverie</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../memoria/frontend/tokens.css">
+<style>
+/* ---- shared:start — Reverie pieces copied from memoria/frontend/index.html, then proposal scaffolding ---- */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
+  color:var(--text);font-family:var(--font-ui)}
+.serif{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono)}
+.hand{font-family:var(--font-hand)}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--input-edge);
+  border-radius:var(--radius-8);padding:10px 12px;font-family:var(--font-ui);font-size:var(--type-14);outline:none}
+textarea{min-height:52px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--safelight)}
+button{font-family:var(--font-ui);cursor:pointer}
+button:focus-visible{outline:2px solid var(--safelight);outline-offset:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
+.wordmark span{color:var(--safelight)}
+.tagline{font-family:var(--font-hand);font-size:var(--type-24);color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px var(--gutter) 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:var(--font-mono);font-size:var(--type-12);letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:var(--radius-8) var(--radius-8) 0 0;background:var(--raised);color:var(--muted-warm);
+  border:1px solid var(--input-edge);border-bottom:none;white-space:nowrap}
+.tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;border:none;transform:translateY(1px)}
+.tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
+.grid{padding:0 var(--gutter) 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+.print{position:relative}
+.paper{background:var(--paper);padding:var(--print-pad);box-shadow:var(--shadow-print);position:relative}
+.print.tender{opacity:.85}
+.print.tender .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;background:var(--tape);
+  box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;justify-content:center;
+  font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+.badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);letter-spacing:.12em;
+  padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
+.badge.live{color:var(--safelight)}
+.badge.live .dot{animation:pulse var(--pulse-period) infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
+.caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
+.empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);font-family:var(--font-hand);font-size:var(--type-26)}
+.toast{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);border:1px solid var(--kraft);
+  border-radius:var(--radius-8);padding:12px 22px;font-family:var(--font-mono);font-size:var(--type-12);color:var(--text);
+  box-shadow:var(--shadow-toast);z-index:80;white-space:nowrap}
+
+.direct-header{padding:34px var(--gutter) 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:var(--font-mono);font-size:var(--type-12);color:var(--kraft);letter-spacing:.08em;background:none;border:none;padding:0}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--column-gap);padding:0 var(--gutter) 60px;align-items:start}
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:var(--shadow-direct-print);position:relative}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+  padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta);letter-spacing:.1em}
+.paper-foot span+span{letter-spacing:.08em}
+.face{box-sizing:content-box;position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);z-index:2;background:none;padding:0}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
+.face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font-size:var(--type-10);letter-spacing:.08em;background:var(--chip-scrim);color:var(--text);padding:3px 8px;border-radius:var(--radius-4)}
+.face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
+.controls{display:flex;flex-direction:column;gap:var(--controls-gap)}
+.hint-card{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:18px 20px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:var(--card-pad)}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:var(--card-pad)}
+.label{display:block;font-size:var(--type-13);color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:var(--type-13);font-weight:500;border:1px solid var(--input-edge);background:var(--surface);color:var(--text-dim);
+  border-radius:var(--radius-pill);padding:7px 15px}
+.chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:16px 18px;text-align:left;color:var(--text);width:100%}
+.engine-card.on{background:var(--raised);border-color:var(--safelight)}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);padding:15px 24px;
+  font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
+.dev-bar{height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight)}
+.keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
+.keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
+.keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:var(--radius-8);color:var(--text-dim);
+  font-size:var(--type-14);font-weight:500;padding:11px 20px}
+.modal-scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:70}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
+.modal.wide{max-width:640px}
+.modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
+.modal-body{font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px}
+.modal-body b{color:var(--text);font-weight:600}
+.modal-actions{display:flex;gap:12px;flex-wrap:wrap}
+
+/* mono text links: in the app these are <span>s; here they are real buttons */
+.link-btn{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--faint);background:none;border:none;padding:0;text-transform:uppercase}
+.link-btn.kraft{color:var(--kraft)}
+.link-btn.dim{color:var(--muted)}
+.link-row{margin-top:10px;display:flex;gap:18px;flex-wrap:wrap}
+
+/* striped photo placeholders, as in the prototype; the stripe colours are the prototype's sample-photo data */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ph span{font-family:var(--font-mono);font-size:var(--type-11);color:var(--text);opacity:.72;text-align:center;padding:0 12px;position:relative;z-index:1}
+.direct-photo .ph span{transform:translateY(110px)}
+.ph-xmas{background:repeating-linear-gradient(45deg,#6B4F35 0 14px,#5C4430 14px 28px)}
+.ph-ball{background:repeating-linear-gradient(45deg,#4E5D45 0 14px,#43523C 14px 28px)}
+.ph-lake{background:repeating-linear-gradient(45deg,#5C6E75 0 14px,#51636A 14px 28px)}
+.ph-gran{background:repeating-linear-gradient(45deg,#544A3E 0 14px,#4B4238 14px 28px)}
+.ph-bday{background:repeating-linear-gradient(45deg,#7A5F4A 0 14px,#6D5542 14px 28px)}
+.ph-school{background:repeating-linear-gradient(45deg,#4A4E63 0 14px,#414458 14px 28px)}
+
+/* proposal scaffolding: banner, frames, notes */
+.proposal-banner{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.14em;color:var(--kraft);
+  padding:9px var(--gutter);border-bottom:1px solid var(--edge);background:var(--bg);display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.proposal-banner span+span{color:var(--faint)}
+.prop-head{padding:34px var(--gutter) 6px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.prop-head h1{font-family:var(--font-display);font-weight:400;font-size:var(--type-26);margin:0}
+.prop-head .hand{font-size:var(--type-22);color:var(--kraft)}
+.prop-intro{padding:0 var(--gutter);font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:860px;margin:0}
+.block{padding:40px var(--gutter) 0}
+.block:last-of-type{padding-bottom:70px}
+.frame-label{font-family:var(--font-mono);font-size:var(--type-11);letter-spacing:.1em;color:var(--kraft)}
+.frame-label i{font-style:normal;color:var(--muted)}
+.frame-note{font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;max-width:860px;margin:6px 0 16px}
+.frame-note b{color:var(--text-dim);font-weight:600}
+.row{display:grid;gap:var(--column-gap);align-items:start}
+.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.screen{position:relative;border:1px solid var(--edge);border-radius:var(--radius-12);overflow:hidden;
+  background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%)}
+.screen.pad{padding:26px}
+.fork-tag{display:inline-block;font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;padding:3px 9px;
+  border-radius:var(--radius-4);border:1px solid var(--input-edge);color:var(--muted-warm);margin-right:8px}
+.fork-tag.rec{border-color:var(--kraft);color:var(--kraft)}
+.open-q{border:1px dashed var(--kraft);border-radius:var(--radius-10);padding:14px 18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;max-width:860px}
+.open-q .mono{font-size:var(--type-10);letter-spacing:.12em;color:var(--kraft);display:block;margin-bottom:6px}
+/* ---- shared:end ---- */
+
+/* ---- tender ---- */
+.direct-left{padding:0 var(--gutter) 34px}
+.direct-paper.tender{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.tender-mark{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;color:var(--text-dim);
+  background:var(--badge-scrim-soft);padding:3px 9px;border-radius:var(--radius-4)}
+.under-photo{margin-top:14px;font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.05em}
+.stage{min-height:380px}
+.check-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5}
+.check-row input{accent-color:var(--safelight);margin:3px 0 0;width:15px;height:15px;flex-shrink:0}
+.check-row small{display:block;font-size:var(--type-12);color:var(--muted)}
+.means{margin:0 0 18px;padding:0;list-style:none;font-size:var(--type-13);color:var(--text-dim);line-height:1.5}
+.means li{padding-left:16px;position:relative;margin-bottom:4px}
+.means li::before{content:"◦";position:absolute;left:0;color:var(--kraft)}
+.album-note{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--muted);text-align:center;margin-top:16px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="proposal-banner"><span>PROPOSAL — not in the design handoff, not built</span><span>TENDER · 2026-12-04 · FOR THE OWNER OR THE DESIGNER TO APPROVE</span></div>
+
+<div class="prop-head"><h1>Tender</h1><span class="hand">some prints wait to be asked for</span></div>
+<p class="prop-intro">The handoff designs how a tender print looks in the album and the question asked before opening it. It does not design how a print becomes tender, or stops being. This proposal adds those two moments and keeps everything else as the handoff has it.</p>
+
+<!-- ============ 1 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 1 <i>· MARKING A PRINT TENDER, FROM THE DIRECT SCREEN</i></div>
+  <p class="frame-note">The mark lives with the other quiet links under the photo, beside REMOVE FROM THE SHOEBOX. The first tap opens a quiet modal that says what the mark does, in three plain lines, so nobody has to guess. Marking is not a warning and not a lock: it is a request to be asked first.</p>
+  <div class="row cols-2">
+    <div class="screen">
+      <header class="direct-header">
+        <button class="crumb">← THE SHOEBOX</button>
+        <div class="serif" style="font-size:var(--type-26)">Direct this memory</div>
+        <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">mom's mother, 1967</div>
+      </header>
+      <div class="direct-left">
+        <div class="direct-paper">
+          <div class="direct-photo"><div class="ph ph-gran"><span>photo: grandma in her kitchen</span></div>
+            <button class="face" style="left:34%;top:16%;width:20%;height:26%" aria-label="Direct Grandma"><span class="face-chip">Grandma</span></button></div>
+          <div class="paper-foot"><span>KODACHROME 60S–70S</span><span>the original is never modified</span></div>
+        </div>
+        <div class="under-photo">tap a face to direct that person · the style preview updates with the era</div>
+        <div class="link-row">
+          <button class="link-btn kraft" aria-label="Mark this print as tender">Mark as tender</button>
+          <button class="link-btn">Remove from the shoebox</button>
+        </div>
+      </div>
+    </div>
+    <div class="screen stage" style="min-height:560px">
+      <div class="modal-scrim"><div class="modal" role="dialog" aria-labelledby="t1">
+        <div class="modal-title" id="t1">Mark this one tender?</div>
+        <ul class="means">
+          <li>It sits a little quieter in the shoebox.</li>
+          <li>It never plays on its own, even when it is live.</li>
+          <li>Reverie asks before opening it.</li>
+        </ul>
+        <div class="modal-body">You can take the mark off whenever you like.</div>
+        <div class="modal-actions">
+          <button class="keep-btn ready">Mark tender</button>
+          <button class="secondary">Not now</button>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 2 <i>· A TENDER PRINT ON THE DIRECT SCREEN, AND TAKING THE MARK OFF</i></div>
+  <p class="frame-note">Once marked, the print's paper takes the quieter tender tone here too, and the header carries the same ◦ TENDER mark as the album. Taking the mark off asks first, because it changes what the album does: a live print would start playing under the pointer again.</p>
+  <div class="row cols-2">
+    <div class="screen">
+      <header class="direct-header">
+        <button class="crumb">← THE SHOEBOX</button>
+        <div class="serif" style="font-size:var(--type-26)">Direct this memory</div>
+        <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">mom's mother, 1967</div>
+        <span class="tender-mark">◦ TENDER</span>
+      </header>
+      <div class="direct-left" style="padding-bottom:86px">
+        <div class="direct-paper tender">
+          <div class="direct-photo"><div class="ph ph-gran"><span>photo: grandma in her kitchen</span></div>
+            <button class="face" style="left:34%;top:16%;width:20%;height:26%" aria-label="Direct Grandma"><span class="face-chip">Grandma</span></button></div>
+          <div class="paper-foot"><span>KODACHROME 60S–70S</span><span>the original is never modified</span></div>
+        </div>
+        <div class="under-photo">tap a face to direct that person · the style preview updates with the era</div>
+        <div class="link-row">
+          <button class="link-btn kraft" aria-label="Take the tender mark off this print">Take the tender mark off</button>
+          <button class="link-btn">Remove from the shoebox</button>
+        </div>
+      </div>
+      <div class="toast" role="status" style="bottom:22px">Marked tender. It will wait to be asked for.</div>
+    </div>
+    <div class="screen stage" style="min-height:560px">
+      <div class="modal-scrim"><div class="modal" role="dialog" aria-labelledby="t2">
+        <div class="modal-title" id="t2">Take the tender mark off?</div>
+        <div class="modal-body">It will sit with the other prints again and open without asking. If it is live, it will play when the pointer passes over it.</div>
+        <div class="modal-actions">
+          <button class="keep-btn ready">Leave it tender</button>
+          <button class="secondary">Take it off</button>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 3 <i>· WHERE ELSE A PRINT CAN BE MARKED</i></div>
+  <p class="frame-note"><span class="fork-tag">A</span>Only on the Direct screen (frames 1 and 2). One place, nothing new on the album. <span class="fork-tag rec">B · RECOMMENDED</span>The Direct screen, and also one quiet line in the caption modal when a photo is added. Without it a photo you already know is tender lands in the album unmarked and has to be opened once to mark it. The album itself gets no marking control in either option: a print there has one action, opening.</p>
+  <div class="row cols-2">
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>B</b>: the existing caption modal, with one added line</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal" role="dialog" aria-labelledby="t3">
+          <div class="modal-title" id="t3">A caption for this one?</div>
+          <input type="text" value="mom's mother, 1967" aria-label="Caption" style="margin-bottom:14px">
+          <label class="check-row"><input type="checkbox" checked><span>This one is tender<small>It won't play on its own, and Reverie asks before opening it.</small></span></label>
+          <div class="modal-actions">
+            <button class="keep-btn ready">Add to the shoebox</button>
+            <button class="secondary">Skip</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Already designed</b>, shown for tone: the question before a tender print opens</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal" role="dialog" aria-labelledby="t4">
+          <div class="modal-title" id="t4">This one is marked tender.</div>
+          <div class="modal-body">Open it deliberately?</div>
+          <div class="modal-actions">
+            <button class="keep-btn ready">Open</button>
+            <button class="secondary">Not now</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 4 <i>· WHAT THE ALBUM SHOWS</i></div>
+  <p class="frame-note">Unchanged from the handoff: quieter paper, a lighter shadow, 85% opacity, ◦ TENDER at the bottom-left, and no playing on hover. The proposal adds one rule the handoff implies but does not state: <b>the tender mark is the only badge a tender print carries</b>. It shows neither LIVE nor DEVELOPING…, so the album never announces that something is happening to it. The app already behaves this way.</p>
+  <div class="screen">
+    <header class="attic-header">
+      <div class="wordmark">Reverie<span>.</span></div>
+      <div class="tagline">the shoebox from the attic</div>
+    </header>
+    <div class="tab-row">
+      <span class="tab active">EVERYTHING</span><span class="tab">CHRISTMAS MORNING</span><span class="tab">HOLIDAY DINNER</span><span class="tab">+ ADD A PHOTO</span>
+      <div class="tab-rule"></div>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="print" style="transform:rotate(-2.2deg)">
+        <div class="tape" style="left:50%;transform:translateX(-50%) rotate(2deg)">DEC '98</div>
+        <div class="paper"><div class="frame"><div class="ph ph-xmas"><span>photo: christmas morning, tree + kids</span></div><span class="badge live"><span class="dot">●</span> LIVE</span></div><div class="caption">the year of the train set</div></div>
+        <div class="album-note">LIVE · PLAYS UNDER THE POINTER</div>
+      </div>
+      <div class="print tender" style="margin-top:18px">
+        <div class="paper"><div class="frame"><div class="ph ph-gran"><span>photo: grandma in her kitchen</span></div><span class="badge tender-badge">◦ TENDER</span></div><div class="caption">mom's mother, 1967</div></div>
+        <div class="album-note">TENDER, WITH A LIVE IMAGINING · STAYS STILL</div>
+      </div>
+      <div class="print tender" style="transform:rotate(-1.4deg)">
+        <div class="paper"><div class="frame"><div class="ph ph-lake"><span>photo: kids on the shoreline</span></div><span class="badge tender-badge">◦ TENDER</span></div><div class="caption">lake week — all seven of us</div></div>
+        <div class="album-note">TENDER, WHILE A TAKE DEVELOPS · NO DEVELOPING… BADGE</div>
+      </div>
+      <div class="print" style="transform:rotate(1.8deg);margin-top:14px">
+        <div class="paper"><div class="frame"><div class="ph ph-ball"><span>photo: dad at the ballgame</span></div><span class="badge">DEVELOPING…</span></div><div class="caption">wrigley with dad, '74</div></div>
+        <div class="album-note">NOT TENDER, DEVELOPING</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 5 <i>· OPEN QUESTIONS THIS SCREEN CANNOT ANSWER ALONE</i></div>
+  <div class="row cols-2" style="margin-top:14px">
+    <div class="open-q"><span class="mono">OPEN QUESTION · HOW MUCH DOES TENDER HIDE</span>The handoff keeps the photo visible and only stills it. If tender should also mean "not seen until asked for", the album would need a veiled print. That is a different design, not drawn here.</div>
+    <div class="open-q"><span class="mono">OPEN QUESTION · TENDER AND THE CLOUD</span>Should Restore ask once more before a tender photo is sent to the cloud model? Today tender changes nothing about how a print is imagined.</div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal — The queue · Reverie</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../memoria/frontend/tokens.css">
+<style>
+/* ---- shared:start — Reverie pieces copied from memoria/frontend/index.html, then proposal scaffolding ---- */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
+  color:var(--text);font-family:var(--font-ui)}
+.serif{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono)}
+.hand{font-family:var(--font-hand)}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--input-edge);
+  border-radius:var(--radius-8);padding:10px 12px;font-family:var(--font-ui);font-size:var(--type-14);outline:none}
+textarea{min-height:52px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--safelight)}
+button{font-family:var(--font-ui);cursor:pointer}
+button:focus-visible{outline:2px solid var(--safelight);outline-offset:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
+.wordmark span{color:var(--safelight)}
+.tagline{font-family:var(--font-hand);font-size:var(--type-24);color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px var(--gutter) 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:var(--font-mono);font-size:var(--type-12);letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:var(--radius-8) var(--radius-8) 0 0;background:var(--raised);color:var(--muted-warm);
+  border:1px solid var(--input-edge);border-bottom:none;white-space:nowrap}
+.tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;border:none;transform:translateY(1px)}
+.tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
+.grid{padding:0 var(--gutter) 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+.print{position:relative}
+.paper{background:var(--paper);padding:var(--print-pad);box-shadow:var(--shadow-print);position:relative}
+.print.tender{opacity:.85}
+.print.tender .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;background:var(--tape);
+  box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;justify-content:center;
+  font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+.badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);letter-spacing:.12em;
+  padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
+.badge.live{color:var(--safelight)}
+.badge.live .dot{animation:pulse var(--pulse-period) infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
+.caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
+.empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);font-family:var(--font-hand);font-size:var(--type-26)}
+.toast{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);border:1px solid var(--kraft);
+  border-radius:var(--radius-8);padding:12px 22px;font-family:var(--font-mono);font-size:var(--type-12);color:var(--text);
+  box-shadow:var(--shadow-toast);z-index:80;white-space:nowrap}
+
+.direct-header{padding:34px var(--gutter) 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:var(--font-mono);font-size:var(--type-12);color:var(--kraft);letter-spacing:.08em;background:none;border:none;padding:0}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--column-gap);padding:0 var(--gutter) 60px;align-items:start}
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:var(--shadow-direct-print);position:relative}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+  padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta);letter-spacing:.1em}
+.paper-foot span+span{letter-spacing:.08em}
+.face{box-sizing:content-box;position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);z-index:2;background:none;padding:0}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
+.face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font-size:var(--type-10);letter-spacing:.08em;background:var(--chip-scrim);color:var(--text);padding:3px 8px;border-radius:var(--radius-4)}
+.face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
+.controls{display:flex;flex-direction:column;gap:var(--controls-gap)}
+.hint-card{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:18px 20px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:var(--card-pad)}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:var(--card-pad)}
+.label{display:block;font-size:var(--type-13);color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:var(--type-13);font-weight:500;border:1px solid var(--input-edge);background:var(--surface);color:var(--text-dim);
+  border-radius:var(--radius-pill);padding:7px 15px}
+.chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:16px 18px;text-align:left;color:var(--text);width:100%}
+.engine-card.on{background:var(--raised);border-color:var(--safelight)}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);padding:15px 24px;
+  font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
+.dev-bar{height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight)}
+.keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
+.keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
+.keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:var(--radius-8);color:var(--text-dim);
+  font-size:var(--type-14);font-weight:500;padding:11px 20px}
+.modal-scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:70}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
+.modal.wide{max-width:640px}
+.modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
+.modal-body{font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px}
+.modal-body b{color:var(--text);font-weight:600}
+.modal-actions{display:flex;gap:12px;flex-wrap:wrap}
+
+/* mono text links: in the app these are <span>s; here they are real buttons */
+.link-btn{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--faint);background:none;border:none;padding:0;text-transform:uppercase}
+.link-btn.kraft{color:var(--kraft)}
+.link-btn.dim{color:var(--muted)}
+.link-row{margin-top:10px;display:flex;gap:18px;flex-wrap:wrap}
+
+/* striped photo placeholders, as in the prototype; the stripe colours are the prototype's sample-photo data */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ph span{font-family:var(--font-mono);font-size:var(--type-11);color:var(--text);opacity:.72;text-align:center;padding:0 12px;position:relative;z-index:1}
+.direct-photo .ph span{transform:translateY(110px)}
+.ph-xmas{background:repeating-linear-gradient(45deg,#6B4F35 0 14px,#5C4430 14px 28px)}
+.ph-ball{background:repeating-linear-gradient(45deg,#4E5D45 0 14px,#43523C 14px 28px)}
+.ph-lake{background:repeating-linear-gradient(45deg,#5C6E75 0 14px,#51636A 14px 28px)}
+.ph-gran{background:repeating-linear-gradient(45deg,#544A3E 0 14px,#4B4238 14px 28px)}
+.ph-bday{background:repeating-linear-gradient(45deg,#7A5F4A 0 14px,#6D5542 14px 28px)}
+.ph-school{background:repeating-linear-gradient(45deg,#4A4E63 0 14px,#414458 14px 28px)}
+
+/* proposal scaffolding: banner, frames, notes */
+.proposal-banner{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.14em;color:var(--kraft);
+  padding:9px var(--gutter);border-bottom:1px solid var(--edge);background:var(--bg);display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.proposal-banner span+span{color:var(--faint)}
+.prop-head{padding:34px var(--gutter) 6px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.prop-head h1{font-family:var(--font-display);font-weight:400;font-size:var(--type-26);margin:0}
+.prop-head .hand{font-size:var(--type-22);color:var(--kraft)}
+.prop-intro{padding:0 var(--gutter);font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:860px;margin:0}
+.block{padding:40px var(--gutter) 0}
+.block:last-of-type{padding-bottom:70px}
+.frame-label{font-family:var(--font-mono);font-size:var(--type-11);letter-spacing:.1em;color:var(--kraft)}
+.frame-label i{font-style:normal;color:var(--muted)}
+.frame-note{font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;max-width:860px;margin:6px 0 16px}
+.frame-note b{color:var(--text-dim);font-weight:600}
+.row{display:grid;gap:var(--column-gap);align-items:start}
+.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.screen{position:relative;border:1px solid var(--edge);border-radius:var(--radius-12);overflow:hidden;
+  background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%)}
+.screen.pad{padding:26px}
+.fork-tag{display:inline-block;font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;padding:3px 9px;
+  border-radius:var(--radius-4);border:1px solid var(--input-edge);color:var(--muted-warm);margin-right:8px}
+.fork-tag.rec{border-color:var(--kraft);color:var(--kraft)}
+.open-q{border:1px dashed var(--kraft);border-radius:var(--radius-10);padding:14px 18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;max-width:860px}
+.open-q .mono{font-size:var(--type-10);letter-spacing:.12em;color:var(--kraft);display:block;margin-bottom:6px}
+/* ---- shared:end ---- */
+
+/* ---- the queue ---- */
+.doors{margin-left:auto;display:flex;gap:22px;align-self:center}
+.doors .link-btn{font-size:var(--type-12);color:var(--kraft)}
+.doors .dot{color:var(--safelight);animation:pulse var(--pulse-period) infinite}
+.q-panel{background:var(--drawer);padding:26px 26px 24px;display:flex;flex-direction:column;gap:18px}
+.q-panel.over{position:absolute;top:0;right:0;bottom:0;width:460px;border-left:2px solid var(--kraft);box-shadow:var(--shadow-modal);z-index:60}
+.q-head{display:flex;align-items:baseline;gap:14px}
+.q-head .serif{font-size:var(--type-20)}
+.q-head .hand{font-size:var(--type-20);color:var(--kraft)}
+.q-head .link-btn{margin-left:auto;font-size:var(--type-11)}
+.q-sum{font-family:var(--font-mono);font-size:var(--type-11);letter-spacing:.08em;color:var(--text-dim);margin-top:-8px}
+.q-panel .sect{margin:6px 0 -6px}
+.q-row{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;background:var(--surface);border:1px solid var(--edge);
+  border-radius:var(--radius-10);padding:12px 14px}
+.q-row.now{background:var(--raised);border-color:var(--safelight)}
+.q-row.stuck{border-color:var(--error)}
+.q-thumb{background:var(--paper);padding:4px 4px 10px;width:58px;box-shadow:var(--shadow-tape);transform:rotate(-1.5deg)}
+.q-thumb.tender{background:var(--paper-tender)}
+.q-thumb div{position:relative;aspect-ratio:4/3;overflow:hidden}
+.q-thumb.developing .ph{filter:sepia(.9) contrast(.6) brightness(.85)}
+.q-thumb.waiting .ph{filter:sepia(.9) contrast(.6) brightness(.6)}
+.q-cap{font-family:var(--font-hand);font-size:var(--type-20);color:var(--kraft);line-height:1.1;margin-bottom:4px}
+.q-meta{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--muted);line-height:1.6}
+.q-meta.amber{color:var(--safelight)}
+.q-meta.amber .dot{animation:pulse var(--pulse-period) infinite}
+.q-meta.alert{color:var(--text)}
+.q-say{font-size:var(--type-12-5);color:var(--text-dim);line-height:1.5;margin:6px 0 10px}
+.q-row .dev-bar{margin:8px 0}
+.q-line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.q-acts{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:8px}
+.secondary.small{padding:7px 14px;font-size:var(--type-13)}
+.q-foot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:6px}
+.q-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);letter-spacing:.05em;line-height:1.6}
+.q-empty{font-family:var(--font-hand);font-size:var(--type-24);color:var(--muted-warm);text-align:center;padding:50px 10px}
+.stage{min-height:360px}
+.panel-screen{border-color:var(--kraft)}
+</style>
+</head>
+<body>
+<div class="proposal-banner"><span>PROPOSAL — not in the design handoff, not built</span><span>THE QUEUE · 2026-12-04 · FOR THE OWNER OR THE DESIGNER TO APPROVE</span></div>
+
+<div class="prop-head"><h1>The queue</h1><span class="hand">what's in the developing tray</span></div>
+<p class="prop-intro">Takes are made one at a time, and a Sketch take runs for minutes. Once the developing overlay is closed, the only sign of work in progress is a DEVELOPING… badge on a print. This panel shows what is being made, what is waiting, how long it will honestly take, and what finished or went wrong while you were elsewhere. It uses the takes drawer's materials. There is no spinner: movement is the handoff's one pulsing dot and a thin bar that reports real progress.</p>
+
+<!-- ============ 1 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 1 <i>· THE PANEL OPEN OVER THE ALBUM, WITH WORK IN PROGRESS</i></div>
+  <p class="frame-note">The door is a mono link at the right of the album header; it gains the pulsing dot only while something is being made. The panel slides over the right edge, so the album stays in view. The take being made has the amber edge used for selection elsewhere. Each waiting take says when it will start, not just that it is waiting. "Stop this take" and "Stop" act at once on waiting takes; a take in progress stops at its next step.</p>
+  <div class="screen" style="min-height:760px">
+    <header class="attic-header">
+      <div class="wordmark">Reverie<span>.</span></div>
+      <div class="tagline">the shoebox from the attic</div>
+    </header>
+    <div class="tab-row">
+      <span class="tab active">EVERYTHING</span><span class="tab">CHRISTMAS MORNING</span><span class="tab">BALLGAME</span><span class="tab">+ ADD A PHOTO</span>
+      <div class="tab-rule"></div>
+    </div>
+    <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+      <div class="print" style="transform:rotate(-2.2deg)">
+        <div class="tape" style="left:50%;transform:translateX(-50%) rotate(2deg)">DEC '98</div>
+        <div class="paper"><div class="frame"><div class="ph ph-xmas"><span>photo: christmas morning, tree + kids</span></div><span class="badge live"><span class="dot">●</span> LIVE</span></div><div class="caption">the year of the train set</div></div>
+      </div>
+      <div class="print" style="transform:rotate(1.8deg);margin-top:18px">
+        <div class="paper"><div class="frame"><div class="ph ph-ball"><span>photo: dad at the ballgame</span></div><span class="badge">DEVELOPING…</span></div><div class="caption">wrigley with dad, '74</div></div>
+      </div>
+      <div class="print" style="transform:rotate(-1.4deg)">
+        <div class="paper"><div class="frame"><div class="ph ph-lake"><span>photo: kids on the shoreline</span></div><span class="badge">DEVELOPING…</span></div><div class="caption">lake week — all seven of us</div></div>
+      </div>
+    </div>
+    <aside class="q-panel over" aria-label="The queue">
+      <div class="q-head"><span class="serif">The queue</span><span class="hand">in the developing tray</span><button class="link-btn dim">Close</button></div>
+      <div class="q-sum">4 TAKES TO GO · ABOUT 13 MIN FOR EVERYTHING</div>
+
+      <div class="sect">DEVELOPING NOW</div>
+      <div class="q-row now">
+        <div class="q-thumb developing"><div><div class="ph ph-ball"></div></div></div>
+        <div>
+          <div class="q-cap">wrigley with dad, '74</div>
+          <div class="q-meta amber"><span class="dot">●</span> TAKE 2 OF 3 · SKETCH · GENERATING 40%</div>
+          <div class="dev-bar" role="progressbar" aria-valuenow="42" aria-valuemin="0" aria-valuemax="100" aria-label="Take 2 of 3"><div style="width:42%"></div></div>
+          <div class="q-line"><span class="q-meta">ABOUT 3 MIN LEFT</span><button class="link-btn dim" aria-label="Stop take 2 of wrigley with dad">Stop this take</button></div>
+        </div>
+      </div>
+
+      <div class="sect">WAITING ITS TURN</div>
+      <div class="q-row">
+        <div class="q-thumb waiting"><div><div class="ph ph-ball"></div></div></div>
+        <div>
+          <div class="q-cap">wrigley with dad, '74</div>
+          <div class="q-line"><span class="q-meta">TAKE 3 OF 3 · SKETCH · STARTS IN ABOUT 3 MIN</span><button class="link-btn dim" aria-label="Stop take 3 of wrigley with dad">Stop</button></div>
+        </div>
+      </div>
+      <div class="q-row">
+        <div class="q-thumb waiting"><div><div class="ph ph-lake"></div></div></div>
+        <div>
+          <div class="q-cap">lake week — all seven of us</div>
+          <div class="q-line"><span class="q-meta">2 TAKES · SKETCH · STARTS IN ABOUT 7 MIN</span><button class="link-btn dim" aria-label="Stop both takes of lake week">Stop</button></div>
+        </div>
+      </div>
+
+      <div class="q-foot" style="margin-top:auto">
+        <button class="secondary">Stop everything</button>
+        <span class="q-note">finished takes are kept · photos are never changed</span>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 2 <i>· A STALLED TAKE · A FAILED TAKE · TAKES FINISHED WHILE YOU WERE AWAY</i></div>
+  <p class="frame-note">Three states of the same panel, drawn without the album behind. <b>Stalled:</b> the panel stops giving a time it cannot stand behind and says what to do. <b>Failed:</b> the reason is the sentence Reverie already stores for the take, with its remedy; the raw error never appears. <b>Finished while away:</b> listed quietly under READY WHEN YOU ARE, with no count and no badge on the door. A tender print's takes ask before they open.</p>
+  <div class="row cols-3">
+    <div class="screen panel-screen">
+      <div class="q-panel">
+        <div class="q-head"><span class="serif">The queue</span><button class="link-btn dim">Close</button></div>
+        <div class="q-sum">3 TAKES TO GO · NO HONEST ESTIMATE WHILE ONE IS STUCK</div>
+        <div class="sect">DEVELOPING NOW</div>
+        <div class="q-row stuck">
+          <div class="q-thumb developing"><div><div class="ph ph-ball"></div></div></div>
+          <div>
+            <div class="q-cap">wrigley with dad, '74</div>
+            <div class="q-meta alert">TAKE 2 OF 3 · TAKING MUCH LONGER THAN USUAL</div>
+            <div class="q-say">Nothing has come from this take for 12 minutes. Stop it. If it stays stuck after that, restart Reverie.</div>
+            <div class="q-acts"><button class="secondary small" aria-label="Stop the stuck take">Stop this take</button></div>
+          </div>
+        </div>
+        <div class="sect">WAITING ITS TURN</div>
+        <div class="q-row">
+          <div class="q-thumb waiting"><div><div class="ph ph-ball"></div></div></div>
+          <div>
+            <div class="q-cap">wrigley with dad, '74</div>
+            <div class="q-line"><span class="q-meta">TAKE 3 OF 3 · WAITING BEHIND THE STUCK TAKE</span><button class="link-btn dim">Stop</button></div>
+          </div>
+        </div>
+        <div class="sect">AFTER PRESSING STOP</div>
+        <div class="q-row stuck">
+          <div class="q-thumb developing"><div><div class="ph ph-ball"></div></div></div>
+          <div>
+            <div class="q-cap">wrigley with dad, '74</div>
+            <div class="q-meta alert">TAKE 2 OF 3 · STOPPING…</div>
+            <div class="q-say" style="margin-bottom:0">If nothing changes, restart Reverie. The photo is safe either way.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="screen panel-screen">
+      <div class="q-panel">
+        <div class="q-head"><span class="serif">The queue</span><button class="link-btn dim">Close</button></div>
+        <div class="q-sum">NOTHING IS DEVELOPING</div>
+        <div class="sect">DIDN'T DEVELOP</div>
+        <div class="q-row">
+          <div class="q-thumb waiting"><div><div class="ph ph-lake"></div></div></div>
+          <div>
+            <div class="q-cap">lake week — all seven of us</div>
+            <div class="q-meta">TAKE 1 OF 2 · SKETCH · TODAY 21:14</div>
+            <div class="q-say">Your graphics card ran out of memory making this take. Try a 3-second clip, the small size, or closing other apps that use the graphics card. Restore makes it in the cloud instead.</div>
+            <div class="q-acts"><button class="secondary small" aria-label="Imagine the failed take of lake week again">Imagine again</button><button class="link-btn dim" aria-label="Clear the failed take from the queue">Clear</button></div>
+          </div>
+        </div>
+        <div class="q-row">
+          <div class="q-thumb waiting"><div><div class="ph ph-school"></div></div></div>
+          <div>
+            <div class="q-cap">that backpack was bigger than him</div>
+            <div class="q-meta">TAKE 1 OF 1 · SKETCH · YESTERDAY 23:40</div>
+            <div class="q-say">The computer stopped Reverie while this take was being made. Choose Imagine again to make it from the start.</div>
+            <div class="q-acts"><button class="secondary small">Imagine again</button><button class="link-btn dim">Clear</button></div>
+          </div>
+        </div>
+        <div class="q-note">the photo is unchanged · nothing was kept from a take that didn't develop</div>
+      </div>
+    </div>
+
+    <div class="screen panel-screen">
+      <div class="q-panel">
+        <div class="q-head"><span class="serif">The queue</span><button class="link-btn dim">Close</button></div>
+        <div class="q-sum">NOTHING IS DEVELOPING</div>
+        <div class="sect">READY WHEN YOU ARE</div>
+        <div class="q-row">
+          <div class="q-thumb"><div><div class="ph ph-xmas"></div></div></div>
+          <div>
+            <div class="q-cap">the year of the train set</div>
+            <div class="q-meta">3 TAKES · FINISHED TODAY 20:52</div>
+            <div class="q-acts"><button class="secondary small" aria-label="See the takes of the year of the train set">See the takes</button></div>
+          </div>
+        </div>
+        <div class="q-row">
+          <div class="q-thumb"><div><div class="ph ph-bday"></div></div></div>
+          <div>
+            <div class="q-cap">five whole candles!</div>
+            <div class="q-meta">2 TAKES · 1 MORE DIDN'T DEVELOP · TODAY 20:31</div>
+            <div class="q-acts"><button class="secondary small" aria-label="See the takes of five whole candles">See the takes</button></div>
+          </div>
+        </div>
+        <div class="q-row">
+          <div class="q-thumb tender"><div><div class="ph ph-gran"></div></div></div>
+          <div>
+            <div class="q-cap">mom's mother, 1967</div>
+            <div class="q-meta">◦ TENDER · 1 TAKE · YESTERDAY</div>
+            <div class="q-acts"><button class="secondary small" aria-label="See the take of mom's mother, 1967; Reverie will ask first">See the take</button><span class="q-note">asks before opening</span></div>
+          </div>
+        </div>
+        <div class="q-note">nothing is kept until one feels right · they wait here until you keep or discard them</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 3 <i>· STOPPING EVERYTHING · THE FIRST TAKE EVER · NOTHING TO SHOW</i></div>
+  <p class="frame-note"><b>Stop everything</b> asks first, names the number, and keeps the amber button on letting them develop. <b>The first take</b> on a computer has no history to estimate from, so the panel says its time is a guess, and says the model load is slow only this once. <b>Empty</b> uses the album's handwritten voice.</p>
+  <div class="row cols-3">
+    <div class="screen stage">
+      <div class="modal-scrim"><div class="modal" role="dialog" aria-labelledby="q1">
+        <div class="modal-title" id="q1">Stop all 4 takes?</div>
+        <div class="modal-body">The take being made stops at its next step, and the 3 waiting are taken out of the queue. Takes already finished are kept. No photo is changed.</div>
+        <div class="modal-actions">
+          <button class="keep-btn ready">Let them develop</button>
+          <button class="secondary">Stop all 4</button>
+        </div>
+      </div></div>
+    </div>
+    <div class="screen panel-screen">
+      <div class="q-panel">
+        <div class="q-head"><span class="serif">The queue</span><button class="link-btn dim">Close</button></div>
+        <div class="q-sum">1 TAKE TO GO · ABOUT 4 MIN, A GUESS UNTIL ONE HAS FINISHED HERE</div>
+        <div class="sect">DEVELOPING NOW</div>
+        <div class="q-row now">
+          <div class="q-thumb developing"><div><div class="ph ph-xmas"></div></div></div>
+          <div>
+            <div class="q-cap">the year of the train set</div>
+            <div class="q-meta amber"><span class="dot">●</span> TAKE 1 OF 1 · SKETCH · LOADING THE MODEL</div>
+            <div class="dev-bar" role="progressbar" aria-valuenow="5" aria-valuemin="0" aria-valuemax="100" aria-label="Take 1 of 1"><div style="width:5%"></div></div>
+            <div class="q-say" style="margin:6px 0 6px">Slow the first time: the model is being fetched and loaded. Later takes skip this.</div>
+            <div class="q-line"><span class="q-meta">A GUESS: ABOUT 4 MIN</span><button class="link-btn dim">Stop this take</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="screen panel-screen">
+      <div class="q-panel">
+        <div class="q-head"><span class="serif">The queue</span><button class="link-btn dim">Close</button></div>
+        <div class="q-empty">Nothing is developing, and nothing is waiting for you.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 4 <i>· THE DOOR, IN ITS TWO STATES</i></div>
+  <p class="frame-note">Always the same words in the same place. While something is being made it carries the pulsing dot already used for LIVE; otherwise it is plain. It never shows a number: a count that grows is a notification, and the handoff rules those out.</p>
+  <div class="row cols-2">
+    <div class="screen">
+      <header class="attic-header" style="padding-bottom:26px">
+        <div class="wordmark">Reverie<span>.</span></div>
+        <div class="tagline">the shoebox from the attic</div>
+        <div class="doors"><button class="link-btn" aria-label="Open the queue; a take is developing"><span class="dot">●</span> The queue</button></div>
+      </header>
+    </div>
+    <div class="screen">
+      <header class="attic-header" style="padding-bottom:26px">
+        <div class="wordmark">Reverie<span>.</span></div>
+        <div class="tagline">the shoebox from the attic</div>
+        <div class="doors"><button class="link-btn" aria-label="Open the queue">The queue</button></div>
+      </header>
+    </div>
+  </div>
+</section>
+</body>
+</html>

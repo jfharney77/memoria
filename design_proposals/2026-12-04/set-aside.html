@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal — Set aside · Reverie</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../memoria/frontend/tokens.css">
+<style>
+/* ---- shared:start — Reverie pieces copied from memoria/frontend/index.html, then proposal scaffolding ---- */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%);
+  color:var(--text);font-family:var(--font-ui)}
+.serif{font-family:var(--font-display)}
+.mono{font-family:var(--font-mono)}
+.hand{font-family:var(--font-hand)}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--input-edge);
+  border-radius:var(--radius-8);padding:10px 12px;font-family:var(--font-ui);font-size:var(--type-14);outline:none}
+textarea{min-height:52px;resize:vertical}
+textarea:focus,input:focus{border-color:var(--safelight)}
+button{font-family:var(--font-ui);cursor:pointer}
+button:focus-visible{outline:2px solid var(--safelight);outline-offset:2px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
+.wordmark span{color:var(--safelight)}
+.tagline{font-family:var(--font-hand);font-size:var(--type-24);color:var(--kraft);transform:rotate(-1.5deg)}
+.tab-row{padding:22px var(--gutter) 34px;display:flex;gap:0;align-items:flex-end;flex-wrap:wrap}
+.tab{font-family:var(--font-mono);font-size:var(--type-12);letter-spacing:.08em;padding:8px 18px 10px;
+  border-radius:var(--radius-8) var(--radius-8) 0 0;background:var(--raised);color:var(--muted-warm);
+  border:1px solid var(--input-edge);border-bottom:none;white-space:nowrap}
+.tab.active{font-weight:700;background:var(--kraft);color:var(--on-kraft);padding:10px 20px 12px;border:none;transform:translateY(1px)}
+.tab-rule{flex:1;border-bottom:2px solid var(--kraft);min-width:40px}
+.grid{padding:0 var(--gutter) 60px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+.print{position:relative}
+.paper{background:var(--paper);padding:var(--print-pad);box-shadow:var(--shadow-print);position:relative}
+.print.tender{opacity:.85}
+.print.tender .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.frame{position:relative;aspect-ratio:4/5;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;background:var(--tape);
+  box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;justify-content:center;
+  font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+.badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);letter-spacing:.12em;
+  padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
+.badge.live{color:var(--safelight)}
+.badge.live .dot{animation:pulse var(--pulse-period) infinite}
+.badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
+.caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
+.empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);font-family:var(--font-hand);font-size:var(--type-26)}
+.toast{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);border:1px solid var(--kraft);
+  border-radius:var(--radius-8);padding:12px 22px;font-family:var(--font-mono);font-size:var(--type-12);color:var(--text);
+  box-shadow:var(--shadow-toast);z-index:80;white-space:nowrap}
+
+.direct-header{padding:34px var(--gutter) 18px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.crumb{font-family:var(--font-mono);font-size:var(--type-12);color:var(--kraft);letter-spacing:.08em;background:none;border:none;padding:0}
+.direct-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.85fr);gap:var(--column-gap);padding:0 var(--gutter) 60px;align-items:start}
+.direct-paper{background:var(--paper);padding:14px 14px 46px;box-shadow:var(--shadow-direct-print);position:relative}
+.direct-photo{position:relative;aspect-ratio:4/3;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center}
+.paper-foot{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+  padding:0 16px;font-family:var(--font-mono);font-size:var(--type-10);color:var(--ink-meta);letter-spacing:.1em}
+.paper-foot span+span{letter-spacing:.08em}
+.face{box-sizing:content-box;position:absolute;border:2px dashed var(--safelight-dash);border-radius:var(--radius-6);z-index:2;background:none;padding:0}
+.face.on{border:2px solid var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring)}
+.face-chip{font-family:var(--font-mono);position:absolute;bottom:-24px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  font-size:var(--type-10);letter-spacing:.08em;background:var(--chip-scrim);color:var(--text);padding:3px 8px;border-radius:var(--radius-4)}
+.face.on .face-chip{background:var(--safelight);color:var(--on-accent)}
+.controls{display:flex;flex-direction:column;gap:var(--controls-gap)}
+.hint-card{border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:18px 20px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
+.person-card{background:var(--person);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:var(--card-pad)}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:var(--card-pad)}
+.label{display:block;font-size:var(--type-13);color:var(--text-dim);margin-bottom:6px}
+.sect{font-family:var(--font-mono);font-size:var(--type-11);color:var(--muted);letter-spacing:.1em;margin-bottom:10px}
+.chip{font-size:var(--type-13);font-weight:500;border:1px solid var(--input-edge);background:var(--surface);color:var(--text-dim);
+  border-radius:var(--radius-pill);padding:7px 15px}
+.chip.on{border-color:var(--safelight);background:var(--safelight);color:var(--on-accent)}
+.engine-card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius-12);padding:16px 18px;text-align:left;color:var(--text);width:100%}
+.engine-card.on{background:var(--raised);border-color:var(--safelight)}
+.primary{background:var(--safelight);color:var(--on-accent);border:none;border-radius:var(--radius-10);padding:15px 24px;
+  font-size:var(--type-16);font-weight:600;letter-spacing:.01em;width:100%}
+.foot-note{font-family:var(--font-mono);font-size:var(--type-10);color:var(--faint);text-align:center;letter-spacing:.05em}
+.preflight{font-size:var(--type-12-5);line-height:1.5;color:var(--muted-warm);border:1px dashed var(--hint-edge);border-radius:var(--radius-10);padding:12px 16px}
+.dev-bar{height:3px;background:var(--edge);border-radius:var(--radius-2);overflow:hidden}
+.dev-bar>div{height:100%;background:var(--safelight)}
+.keep-btn{border:none;border-radius:var(--radius-8);padding:12px 22px;font-size:var(--type-14);font-weight:600}
+.keep-btn.ready{background:var(--safelight);color:var(--on-accent)}
+.keep-btn.waiting{background:var(--edge);color:var(--muted);cursor:default}
+.secondary{background:none;border:1px solid var(--input-edge);border-radius:var(--radius-8);color:var(--text-dim);
+  font-size:var(--type-14);font-weight:500;padding:11px 20px}
+.modal-scrim{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;z-index:70}
+.modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
+  max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
+.modal.wide{max-width:640px}
+.modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
+.modal-body{font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px}
+.modal-body b{color:var(--text);font-weight:600}
+.modal-actions{display:flex;gap:12px;flex-wrap:wrap}
+
+/* mono text links: in the app these are <span>s; here they are real buttons */
+.link-btn{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--faint);background:none;border:none;padding:0;text-transform:uppercase}
+.link-btn.kraft{color:var(--kraft)}
+.link-btn.dim{color:var(--muted)}
+.link-row{margin-top:10px;display:flex;gap:18px;flex-wrap:wrap}
+
+/* striped photo placeholders, as in the prototype; the stripe colours are the prototype's sample-photo data */
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ph span{font-family:var(--font-mono);font-size:var(--type-11);color:var(--text);opacity:.72;text-align:center;padding:0 12px;position:relative;z-index:1}
+.direct-photo .ph span{transform:translateY(110px)}
+.ph-xmas{background:repeating-linear-gradient(45deg,#6B4F35 0 14px,#5C4430 14px 28px)}
+.ph-ball{background:repeating-linear-gradient(45deg,#4E5D45 0 14px,#43523C 14px 28px)}
+.ph-lake{background:repeating-linear-gradient(45deg,#5C6E75 0 14px,#51636A 14px 28px)}
+.ph-gran{background:repeating-linear-gradient(45deg,#544A3E 0 14px,#4B4238 14px 28px)}
+.ph-bday{background:repeating-linear-gradient(45deg,#7A5F4A 0 14px,#6D5542 14px 28px)}
+.ph-school{background:repeating-linear-gradient(45deg,#4A4E63 0 14px,#414458 14px 28px)}
+
+/* proposal scaffolding: banner, frames, notes */
+.proposal-banner{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.14em;color:var(--kraft);
+  padding:9px var(--gutter);border-bottom:1px solid var(--edge);background:var(--bg);display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.proposal-banner span+span{color:var(--faint)}
+.prop-head{padding:34px var(--gutter) 6px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+.prop-head h1{font-family:var(--font-display);font-weight:400;font-size:var(--type-26);margin:0}
+.prop-head .hand{font-size:var(--type-22);color:var(--kraft)}
+.prop-intro{padding:0 var(--gutter);font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:860px;margin:0}
+.block{padding:40px var(--gutter) 0}
+.block:last-of-type{padding-bottom:70px}
+.frame-label{font-family:var(--font-mono);font-size:var(--type-11);letter-spacing:.1em;color:var(--kraft)}
+.frame-label i{font-style:normal;color:var(--muted)}
+.frame-note{font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;max-width:860px;margin:6px 0 16px}
+.frame-note b{color:var(--text-dim);font-weight:600}
+.row{display:grid;gap:var(--column-gap);align-items:start}
+.cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.screen{position:relative;border:1px solid var(--edge);border-radius:var(--radius-12);overflow:hidden;
+  background:linear-gradient(160deg,var(--bg) 0%,var(--bg-mid) 55%,var(--bg) 100%)}
+.screen.pad{padding:26px}
+.fork-tag{display:inline-block;font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.12em;padding:3px 9px;
+  border-radius:var(--radius-4);border:1px solid var(--input-edge);color:var(--muted-warm);margin-right:8px}
+.fork-tag.rec{border-color:var(--kraft);color:var(--kraft)}
+.open-q{border:1px dashed var(--kraft);border-radius:var(--radius-10);padding:14px 18px;font-size:var(--type-13);color:var(--text-dim);line-height:1.5;max-width:860px}
+.open-q .mono{font-size:var(--type-10);letter-spacing:.12em;color:var(--kraft);display:block;margin-bottom:6px}
+/* ---- shared:end ---- */
+
+/* ---- set aside ---- */
+.aside-intro{padding:0 var(--gutter) 30px;font-size:var(--type-14);color:var(--text-dim);line-height:1.5;max-width:720px}
+.aside-bar{padding:0 var(--gutter) 30px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.aside-bar .mono{font-size:var(--type-11);letter-spacing:.1em;color:var(--muted)}
+.aside-grid{padding:0 var(--gutter) 56px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--grid-gap-row) var(--grid-gap-col)}
+/* set-aside prints lie square and a little dimmed: out of the scatter, not on show */
+.print.aside .paper{background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.print.aside .frame{opacity:.8}
+.aside-meta{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);margin:14px 0 10px}
+.aside-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.album-foot{padding:0 var(--gutter) 34px;text-align:center}
+.album-foot .link-btn{font-size:var(--type-11);color:var(--muted)}
+.crop-note{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--faint);text-align:center;padding:14px 0}
+.stage{min-height:420px}
+.lost-list{margin:0 0 16px;padding:0;list-style:none;font-family:var(--font-hand);font-size:var(--type-20);color:var(--kraft);line-height:1.3}
+.type-row{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.type-row input{width:72px;text-align:center;font-family:var(--font-mono)}
+.type-row label{font-size:var(--type-13);color:var(--text-dim)}
+</style>
+</head>
+<body>
+<div class="proposal-banner"><span>PROPOSAL — not in the design handoff, not built</span><span>SET ASIDE · 2026-12-04 · FOR THE OWNER OR THE DESIGNER TO APPROVE</span></div>
+
+<div class="prop-head"><h1>Set aside</h1><span class="hand">where removed photos wait</span></div>
+<p class="prop-intro">Removing a print already takes two steps in the app: the print and its imaginings go, and the original photo is kept. Today the only moment to see or rescue a set-aside photo is the modal straight after removing it. This proposal gives those photos a place to wait, a way back, and one careful way to delete originals for good.</p>
+
+<!-- ============ 1 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 1 <i>· THE DOOR, ON THE ALBUM</i></div>
+  <p class="frame-note"><span class="fork-tag rec">A · RECOMMENDED</span>A single quiet line under the last row of prints, shown only when something is set aside. No count badge in the header, nothing that asks to be dealt with. <span class="fork-tag">B</span>A tab at the end of the index-card row. It is easier to find, but the tabs sort memories, and a set-aside photo is not a memory on show.</p>
+  <div class="row cols-2">
+    <div class="screen">
+      <div class="crop-note">A · THE BOTTOM OF THE ALBUM</div>
+      <div class="grid" style="padding-bottom:40px;grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="print" style="transform:rotate(-1.4deg)">
+          <div class="paper"><div class="frame" style="aspect-ratio:4/2.2"><div class="ph ph-bday"><span>photo: fifth birthday, cake</span></div></div><div class="caption">five whole candles!</div></div>
+        </div>
+        <div class="print" style="transform:rotate(1.8deg);margin-top:14px">
+          <div class="paper"><div class="frame" style="aspect-ratio:4/2.2"><div class="ph ph-xmas"><span>photo: christmas morning, tree + kids</span></div></div><div class="caption">the year of the train set</div></div>
+        </div>
+      </div>
+      <div class="album-foot"><button class="link-btn" aria-label="Open the set-aside photos, 3 waiting">3 photos set aside · their originals are kept safe</button></div>
+    </div>
+    <div class="screen">
+      <div class="crop-note">B · THE TAB ROW</div>
+      <div class="tab-row" style="padding-top:8px;flex-wrap:nowrap">
+        <span class="tab active">EVERYTHING</span><span class="tab">BALLGAME</span><span class="tab">+ ADD A PHOTO</span>
+        <div class="tab-rule"></div>
+        <span class="tab" style="color:var(--muted)">SET ASIDE · 3</span>
+      </div>
+      <div class="crop-note" style="padding-bottom:40px">THE PRINTS FOLLOW AS USUAL</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 2 <i>· SET ASIDE, WITH THREE PHOTOS WAITING</i></div>
+  <p class="frame-note">Prints lie square and a little dimmed, so the page never reads as a second album. Each one says when it was set aside and offers the way back first. A photo that was tender stays tender here. Nothing is deleted on a timer: they wait as long as you like.</p>
+  <div class="screen">
+    <header class="direct-header">
+      <button class="crumb">← THE SHOEBOX</button>
+      <div class="serif" style="font-size:var(--type-26)">Set aside</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">out of the shoebox, not gone</div>
+    </header>
+    <div class="aside-intro">These were removed from the shoebox. Their imaginings were discarded then, but every original photo is still safe on this computer. Nothing here is deleted unless you say so.</div>
+    <div class="aside-grid">
+      <div class="print aside">
+        <div class="paper"><div class="frame"><div class="ph ph-lake"><span>photo: kids on the shoreline</span></div></div><div class="caption">lake week — all seven of us</div></div>
+        <div class="aside-meta">SET ASIDE 2 DEC · ORIGINAL KEPT SAFE</div>
+        <div class="aside-actions"><button class="secondary" aria-label="Bring back lake week — all seven of us">Bring back</button><button class="link-btn dim" aria-label="Delete the original of lake week for good">Delete for good…</button></div>
+      </div>
+      <div class="print aside">
+        <div class="paper"><div class="frame"><div class="ph ph-school"><span>photo: first day of school</span></div></div><div class="caption">that backpack was bigger than him</div></div>
+        <div class="aside-meta">SET ASIDE 28 NOV · ORIGINAL KEPT SAFE</div>
+        <div class="aside-actions"><button class="secondary" aria-label="Bring back that backpack was bigger than him">Bring back</button><button class="link-btn dim" aria-label="Delete the original of that backpack was bigger than him for good">Delete for good…</button></div>
+      </div>
+      <div class="print aside tender">
+        <div class="paper"><div class="frame"><div class="ph ph-gran"><span>photo: grandma in her kitchen</span></div><span class="badge tender-badge">◦ TENDER</span></div><div class="caption">mom's mother, 1967</div></div>
+        <div class="aside-meta">SET ASIDE 28 NOV · ORIGINAL KEPT SAFE</div>
+        <div class="aside-actions"><button class="secondary" aria-label="Bring back mom's mother, 1967">Bring back</button><button class="link-btn dim" aria-label="Delete the original of mom's mother, 1967 for good">Delete for good…</button></div>
+      </div>
+    </div>
+    <div class="aside-bar">
+      <span class="mono">3 ORIGINALS WAITING</span>
+      <button class="link-btn dim" aria-label="Delete all 3 set-aside originals for good">Delete all 3 for good…</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 3 <i>· BRINGING ONE BACK</i></div>
+  <p class="frame-note">Bring back needs no confirmation: nothing is lost by it. The toast is honest that the print returns as a still, because its imaginings were discarded when it was set aside.</p>
+  <div class="screen">
+    <header class="direct-header">
+      <button class="crumb">← THE SHOEBOX</button>
+      <div class="serif" style="font-size:var(--type-26)">Set aside</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">out of the shoebox, not gone</div>
+    </header>
+    <div class="aside-grid" style="padding-bottom:96px">
+      <div class="print aside">
+        <div class="paper"><div class="frame" style="aspect-ratio:4/2.6"><div class="ph ph-school"><span>photo: first day of school</span></div></div><div class="caption">that backpack was bigger than him</div></div>
+        <div class="aside-meta">SET ASIDE 28 NOV · ORIGINAL KEPT SAFE</div>
+        <div class="aside-actions"><button class="secondary">Bring back</button><button class="link-btn dim">Delete for good…</button></div>
+      </div>
+      <div class="print aside tender">
+        <div class="paper"><div class="frame" style="aspect-ratio:4/2.6"><div class="ph ph-gran"><span>photo: grandma in her kitchen</span></div><span class="badge tender-badge">◦ TENDER</span></div><div class="caption">mom's mother, 1967</div></div>
+        <div class="aside-meta">SET ASIDE 28 NOV · ORIGINAL KEPT SAFE</div>
+        <div class="aside-actions"><button class="secondary">Bring back</button><button class="link-btn dim">Delete for good…</button></div>
+      </div>
+    </div>
+    <div class="toast" role="status">Back in the shoebox as a still. Its imaginings were not kept.</div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 4 <i>· DELETING ORIGINALS FOR GOOD</i></div>
+  <p class="frame-note">Always a quiet modal, never a browser confirm. It names the photos, says the number that will be lost, and puts the amber button on the safe choice, as the app's existing "Delete the original too?" modal does. <span class="fork-tag">A</span>The button itself names the number. <span class="fork-tag rec">B · RECOMMENDED FOR MORE THAN ONE</span>You type the number before the button wakes. The server already refuses a purge unless it is sent the exact count, so the typed number is that count, given by the person rather than filled in for them. For a single photo, A is enough.</p>
+  <div class="row cols-2">
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>One photo</b> (A)</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal" style="max-width:430px" role="dialog" aria-labelledby="m1">
+          <div class="modal-title" id="m1">Delete this original for good?</div>
+          <ul class="lost-list"><li>lake week — all seven of us</li></ul>
+          <div class="modal-body">It is the only copy Reverie has. <b>1 photo will be lost for good.</b> There is nothing to bring back afterwards.</div>
+          <div class="modal-actions">
+            <button class="secondary">Delete 1 photo forever</button>
+            <button class="keep-btn ready">Keep it safe</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Several photos</b> (A): the button names the number</div>
+      <div class="screen stage">
+        <div class="modal-scrim"><div class="modal" style="max-width:430px" role="dialog" aria-labelledby="m2">
+          <div class="modal-title" id="m2">Delete these originals for good?</div>
+          <ul class="lost-list"><li>lake week — all seven of us</li><li>that backpack was bigger than him</li><li>mom's mother, 1967</li></ul>
+          <div class="modal-body">These are the only copies Reverie has. <b>3 photos will be lost for good.</b> There is nothing to bring back afterwards.</div>
+          <div class="modal-actions">
+            <button class="secondary">Delete 3 photos forever</button>
+            <button class="keep-btn ready">Keep them safe</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Several photos</b> (B, recommended): before the number is typed</div>
+      <div class="screen stage" style="min-height:470px">
+        <div class="modal-scrim"><div class="modal" style="max-width:430px" role="dialog" aria-labelledby="m3">
+          <div class="modal-title" id="m3">Delete these originals for good?</div>
+          <ul class="lost-list"><li>lake week — all seven of us</li><li>that backpack was bigger than him</li><li>mom's mother, 1967</li></ul>
+          <div class="modal-body">These are the only copies Reverie has. <b>3 photos will be lost for good.</b> There is nothing to bring back afterwards.</div>
+          <div class="type-row"><input type="text" id="n1" inputmode="numeric" aria-describedby="m3"><label for="n1">Type the number of photos to go ahead</label></div>
+          <div class="modal-actions">
+            <button class="keep-btn waiting" disabled>Type 3 first</button>
+            <button class="keep-btn ready">Keep them safe</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="frame-note" style="margin-top:0"><b>Several photos</b> (B, recommended): the number matches</div>
+      <div class="screen stage" style="min-height:470px">
+        <div class="modal-scrim"><div class="modal" style="max-width:430px" role="dialog" aria-labelledby="m4">
+          <div class="modal-title" id="m4">Delete these originals for good?</div>
+          <ul class="lost-list"><li>lake week — all seven of us</li><li>that backpack was bigger than him</li><li>mom's mother, 1967</li></ul>
+          <div class="modal-body">These are the only copies Reverie has. <b>3 photos will be lost for good.</b> There is nothing to bring back afterwards.</div>
+          <div class="type-row"><input type="text" id="n2" value="3" inputmode="numeric"><label for="n2">Type the number of photos to go ahead</label></div>
+          <div class="modal-actions">
+            <button class="secondary">Delete 3 photos forever</button>
+            <button class="keep-btn ready">Keep them safe</button>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 5 <i>· AFTER, AND EMPTY</i></div>
+  <p class="frame-note">The toast repeats the number. With nothing waiting, the page says so in the album's handwritten empty-state voice, and the line under the album (frame 1) disappears.</p>
+  <div class="screen" style="min-height:340px">
+    <header class="direct-header">
+      <button class="crumb">← THE SHOEBOX</button>
+      <div class="serif" style="font-size:var(--type-26)">Set aside</div>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">out of the shoebox, not gone</div>
+    </header>
+    <div class="empty" style="padding:50px 20px 110px">Nothing is set aside.</div>
+    <div class="toast" role="status">3 photos deleted for good.</div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="block">
+  <div class="frame-label">FRAME 6 <i>· WHAT CHANGES AT THE MOMENT OF REMOVING</i></div>
+  <p class="frame-note">Today, "Remove this print?" is followed at once by "Delete the original too?". With a place for set-aside photos, that second question can wait. The proposal is to end the removal with this toast and leave deleting to the Set aside page, away from the moment of removing.</p>
+  <div class="screen" style="min-height:130px">
+    <div class="toast" role="status" style="bottom:44px">Set aside. The original is kept safe — find it under the last row of prints.</div>
+  </div>
+</section>
+</body>
+</html>
