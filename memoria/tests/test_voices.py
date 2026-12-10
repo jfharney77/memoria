@@ -638,11 +638,11 @@ def test_run_job_adds_ambience_and_passes_through_adding_sound(app_module, clien
 
     # the ambience was made for this take: its clip, its occasion, its length, its seed
     call = studio.ambience_calls[0]
-    prompt = audio.ambience_prompt("Beach vacation")
+    prompt = audio.ambience_prompt("Beach vacation", "Danny chases the zebra")
     assert call["video_path"] == str(part_file(app_module, cid))
     assert call["clip_bytes"] == b"fake mp4 " + cid.encode()
     assert (call["backend"], call["seconds"], call["seed"]) == ("stable-audio", 3, queued["seed"])
-    assert call["prompt"] == prompt and "zebra" not in prompt and "Danny" not in prompt
+    assert call["prompt"] == prompt and prompt.startswith("Danny chases the zebra. Ambient sound")
     assert studio.mux_calls[0]["video_path"] == str(part_file(app_module, cid))
 
     row = clip_row(app_module, cid)
@@ -1019,3 +1019,108 @@ def test_discarding_a_take_removes_a_half_made_sound_mix(app_module, client, pho
         assert not mix.exists()
     finally:
         mix.unlink(missing_ok=True)
+
+
+# ------------------------------------------------- sound for a take that already exists
+
+def _silent_take(app_module, client, photo, engine="sketch", **kwargs):
+    batch = animate(client, photo["id"], scene="the dog barks", engine=engine, **kwargs)
+    cid = batch["clip_id"]
+    app_module.run_job(cid)
+    assert clip_row(app_module, cid)["status"] == "done" and recipe_sound(client, cid) is None
+    return cid
+
+
+def test_sound_is_added_to_a_finished_take_without_remaking_it(app_module, client, photo, generator,
+                                                               studio, monkeypatch):
+    cid = _silent_take(app_module, client, photo)          # made while sound was off
+    before = clip_file(app_module, cid).read_bytes()
+    assert client.get(f"/api/clips/{cid}/sound").json()["can_add"] is False
+    assert client.post(f"/api/clips/{cid}/sound").json()["detail"] == app_module.SOUND_NOT_SET_UP
+
+    monkeypatch.setenv("AMBIENCE_BACKEND", "stable-audio")
+    status = client.get(f"/api/clips/{cid}/sound").json()
+    assert status["can_add"] is True and status["adding"] is False and status["has_sound"] is False
+    assert status["reason"] is None and status["clip"]["id"] == cid
+
+    r = client.post(f"/api/clips/{cid}/sound")
+    assert r.status_code == 200 and r.json()["adding"] is True and r.json()["can_add"] is False
+    assert client.get(f"/api/clips/{cid}/sound").json()["adding"] is True
+    again = client.post(f"/api/clips/{cid}/sound")
+    assert again.status_code == 409 and again.json()["detail"] == "Sound is already being added to this take."
+    assert len(generator) == 1                              # the picture is never remade
+
+    waiting = []
+    while not app_module.job_queue.empty():
+        waiting.append(app_module.job_queue.get_nowait())
+    assert waiting[-1] == ("sound", cid)                    # what the worker would pick up
+    note = app_module.add_sound_to_take(cid)
+    assert note["ambience"] == "stable-audio" and note["added_at"]
+    assert note["ambience_prompt"].startswith("The dog barks. Ambient sound")
+    assert clip_file(app_module, cid).read_bytes() == before + b" +sound"
+    assert files_of(app_module, cid) == [f"{cid}.mp4"]      # no working copy left behind
+    assert [who for who, _ in studio.statuses] == ["ambience", "mux"]
+    assert {st for _, st in studio.statuses} == {"done"}    # the take stayed usable throughout
+    assert studio.ambience_calls[0]["clip_bytes"] == before and len(generator) == 1
+
+    after = client.get(f"/api/clips/{cid}/sound").json()
+    assert after["adding"] is False and after["has_sound"] is True and after["can_add"] is False
+    assert after["reason"] == "This take already has sound."
+    clip = client.get(f"/api/clips/{cid}").json()
+    assert clip["status"] == "done" and clip["url"] == f"/media/clips/{cid}.mp4?v={note['added_at']}"
+    assert clip["recipe"]["sound"]["ambience"] == "stable-audio"
+    assert client.get(clip["url"]).content == before + b" +sound"
+    assert client.post(f"/api/clips/{cid}/sound").status_code == 409
+
+
+def test_a_sketch_take_is_never_sent_to_cloud_sound_afterwards_either(app_module, client, photo,
+                                                                      generator, studio, monkeypatch):
+    cid = _silent_take(app_module, client, photo)
+    monkeypatch.setenv("AMBIENCE_BACKEND", "fal")
+    status = client.get(f"/api/clips/{cid}/sound").json()
+    assert status["can_add"] is False and status["reason"] == app_module.SOUND_STAYS_LOCAL
+    r = client.post(f"/api/clips/{cid}/sound")
+    assert r.status_code == 409 and r.json()["detail"] == app_module.SOUND_STAYS_LOCAL
+    assert app_module.add_sound_to_take(cid) is None and studio.ambience_calls == []
+    assert cid not in app_module._sound_jobs
+
+
+def test_sound_that_fails_afterwards_leaves_the_take_as_it_was(app_module, client, photo, generator,
+                                                               studio, monkeypatch):
+    cid = _silent_take(app_module, client, photo)
+    before = clip_file(app_module, cid).read_bytes()
+    monkeypatch.setenv("AMBIENCE_BACKEND", "stable-audio")
+    studio.ambience_error = RuntimeError("the sound model fell over")
+    assert client.post(f"/api/clips/{cid}/sound").status_code == 200
+    app_module.job_queue.get_nowait()
+    note = app_module.add_sound_to_take(cid)
+    assert note["ambience"] is None and note["failed"][0]["part"] == "ambience" and "added_at" not in note
+    assert clip_file(app_module, cid).read_bytes() == before and files_of(app_module, cid) == [f"{cid}.mp4"]
+    clip = client.get(f"/api/clips/{cid}").json()
+    assert clip["url"] == f"/media/clips/{cid}.mp4" and clip["recipe"]["sound"]["failed"]
+    status = client.get(f"/api/clips/{cid}/sound").json()
+    assert status["adding"] is False and status["has_sound"] is False and status["can_add"] is True   # try again
+
+
+def test_a_take_discarded_while_sound_is_being_added_stays_gone(app_module, client, photo, generator,
+                                                                studio, monkeypatch):
+    cid = _silent_take(app_module, client, photo)
+    monkeypatch.setenv("AMBIENCE_BACKEND", "stable-audio")
+    client.post(f"/api/clips/{cid}/sound"); app_module.job_queue.get_nowait()
+    studio.during_ambience = lambda _cid: client.delete(f"/api/clips/{cid}")
+    assert app_module.add_sound_to_take(cid) is None
+    assert clip_row(app_module, cid) is None and files_of(app_module, cid) == []
+    assert cid not in app_module._sound_jobs
+
+
+def test_sound_can_only_be_added_to_a_finished_take_that_exists(app_module, client, photo, generator,
+                                                                monkeypatch):
+    monkeypatch.setenv("AMBIENCE_BACKEND", "stable-audio")
+    assert client.get("/api/clips/nope/sound").status_code == 404
+    assert client.post("/api/clips/nope/sound").status_code == 404
+    queued = animate(client, photo["id"], scene="waiting")["clip_id"]
+    r = client.post(f"/api/clips/{queued}/sound")
+    assert r.status_code == 409 and r.json()["detail"] == "Sound can only be added to a finished take."
+    cross = client.post(f"/api/clips/{queued}/sound", headers={"Origin": "https://evil.example"})
+    assert cross.status_code == 403
+    client.post(f"/api/clips/{queued}/cancel")

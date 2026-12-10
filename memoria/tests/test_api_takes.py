@@ -250,7 +250,7 @@ def test_restore_settings_are_cloud_settings(app_module, client, photo):
     # cloud clips are always 5 s at the model's own size
     assert set(settings) == {"backend", "model", "seconds"}
     assert settings["seconds"] == 5
-    assert settings["model"] == os.getenv("FAL_MODEL", "fal-ai/wan-i2v")
+    assert settings["model"] == os.getenv("FAL_MODEL", "fal-ai/wan/v2.2-a14b/image-to-video")
 
 
 def test_each_take_is_a_row_with_the_shared_recipe_and_its_own_seed(app_module, client, photo):

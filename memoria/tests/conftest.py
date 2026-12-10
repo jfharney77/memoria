@@ -22,6 +22,11 @@ os.environ.pop("FAL_KEY", None)
 @pytest.fixture(scope="session")
 def app_module():
     from backend import app
+    # Importing the app loads the developer's backend/.env. A real fal.ai key or model
+    # choice there must never reach the tests (they fake the cloud and assert on its absence).
+    for name in ("FAL_KEY", "FAL_MODEL", "FAL_RESOLUTION", "FAL_AMBIENCE_MODEL",
+                 "AMBIENCE_BACKEND", "VOICE_BACKEND", "VOICE_COMMAND"):
+        os.environ.pop(name, None)
     return app
 
 

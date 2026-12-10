@@ -574,7 +574,7 @@ def run_fal(image, out, on_stage=None, settings=None, **kw):
             on_stage(stage, progress)
 
     result = video._generate_fal(str(image), "she waves", str(out),
-                                 settings if settings is not None else {"model": "fal-ai/wan-i2v"},
+                                 settings if settings is not None else {"model": "fal-ai/wan/v2.2-a14b/image-to-video"},
                                  record, kw.get("negative_prompt", "blurry"), kw.get("seed", 77))
     return result, stages
 
@@ -584,9 +584,11 @@ def test_fal_take_end_to_end_with_everything_faked(fal, phone_photo, tmp_path):
     fal.done_after = 2
     result, stages = run_fal(phone_photo, out)
     assert result == str(out) and out.read_bytes() == b"video from the cloud"
-    assert fal.submitted == [{"model": "fal-ai/wan-i2v", "arguments": {
-        "image_url": "https://fal.example/uploads/photo.jpg", "prompt": "she waves", "duration": 5,
-        "negative_prompt": "blurry", "seed": 77}}]
+    assert fal.submitted == [{"model": "fal-ai/wan/v2.2-a14b/image-to-video", "arguments": {
+        "image_url": "https://fal.example/uploads/photo.jpg", "prompt": "she waves",
+        "negative_prompt": "blurry", "seed": 77, "resolution": "720p",
+        "aspect_ratio": fal.submitted[0]["arguments"]["aspect_ratio"]}}]
+    assert fal.submitted[0]["arguments"]["aspect_ratio"] in ("16:9", "9:16", "1:1")
     assert fal.sleeps == [2, 2] and fal.cancels == 0 and fal.got == 1
     assert fal.downloads == [(HTTPS_VIDEO, str(out))]
     assert stages == [("generating", None)] * 3 + [("encoding", None)]
@@ -1052,3 +1054,64 @@ def test_purging_an_ordinary_photo_touches_nothing_in_the_legacy_folder(app_modu
     assert purge(client, [photo["id"]], 1).json()["files_left_behind"] == 0
     assert sorted(p.name for p in app_module.PHOTOS_DIR.iterdir()) == before
     assert legacy_file.exists()
+
+
+def test_each_cloud_model_gets_the_inputs_it_accepts(monkeypatch):
+    """Shapes read from fal.ai's published schemas on 2026-12-05: Wan has no duration field,
+    Kling wants duration as a string and has no seed."""
+    from backend.generation import video
+    monkeypatch.delenv("FAL_RESOLUTION", raising=False)
+    wan = video._fal_arguments(video.DEFAULT_FAL_MODEL, "https://x/p.jpg", "she waves", "blurry", 7)
+    assert wan == {"image_url": "https://x/p.jpg", "prompt": "she waves", "negative_prompt": "blurry",
+                   "seed": 7, "resolution": "720p"}
+    monkeypatch.setenv("FAL_RESOLUTION", "480p")
+    assert video._fal_arguments(video.DEFAULT_FAL_MODEL, "u", "p", "", 7) == {
+        "image_url": "u", "prompt": "p", "seed": 7, "resolution": "480p"}
+    kling = video._fal_arguments("fal-ai/kling-video/v2.1/standard/image-to-video", "u", "p", "n", 7)
+    assert kling == {"image_url": "u", "prompt": "p", "negative_prompt": "n", "duration": "5"}
+    assert video._fal_arguments("someone/other-model", "u", "p", "n", 7) == {
+        "image_url": "u", "prompt": "p", "negative_prompt": "n", "seed": 7}
+
+
+def test_a_retired_cloud_model_gets_a_plain_sentence():
+    from backend.generation import errors
+    class FalClientHTTPError(Exception):
+        pass
+    said = errors.friendly(FalClientHTTPError('Application "wan-i2v" not found'), {"backend": "fal"})
+    assert said.startswith("The cloud model Restore is set to use is no longer offered by fal.ai.")
+    assert "FAL_MODEL" in said and "Sketch" in said
+
+
+def test_a_take_the_cloud_checker_refuses_gets_a_plain_sentence():
+    from backend.generation import errors
+    class FalClientHTTPError(Exception):
+        pass
+    raw = ("[{'loc': ['body', 'prompt'], 'msg': 'The content could not be processed because it "
+           "contained material flagged by a content checker.', 'type': 'value_error'}]")
+    said = errors.friendly(FalClientHTTPError(raw), {"backend": "fal"})
+    assert said.startswith("fal.ai's content checker turned this one down")
+    assert "Sketch" in said and "value_error" not in said
+
+
+@pytest.mark.parametrize("size, want", [((1536, 2048), "9:16"), ((4284, 5712), "9:16"), ((2048, 1536), "16:9"),
+                                        ((1408, 960), "16:9"), ((1000, 1000), "1:1"), ((1100, 1000), "1:1"),
+                                        ((900, 1000), "1:1"), ((2048, 870), "16:9"), ((0, 0), "16:9")])
+def test_the_cloud_is_told_a_shape_it_can_make(size, want, monkeypatch):
+    """'auto' failed for a 3:4 phone photo: fal.ai resolved it to 816x1104 and refused (2026-12-05)."""
+    from backend.generation import video
+    monkeypatch.delenv("FAL_RESOLUTION", raising=False)
+    assert video._fal_aspect(*size) == want
+    args = video._fal_arguments(video.DEFAULT_FAL_MODEL, "u", "p", "n", 7, size)
+    assert args["aspect_ratio"] == want
+    assert "aspect_ratio" not in video._fal_arguments("fal-ai/kling-video/v2.1/standard/image-to-video", "u", "p", "n", 7, size)
+
+
+def test_a_request_the_cloud_rejects_gets_a_plain_sentence():
+    from backend.generation import errors
+    class FalClientHTTPError(Exception):
+        pass
+    raw = ("[{'loc': ['body', 'aspect_ratio'], 'msg': \"The resolved output size 816x1104 is not supported by "
+           "this distributed GPU endpoint.\", 'type': 'value_error'}]")
+    said = errors.friendly(FalClientHTTPError(raw), {"backend": "fal"})
+    assert said.startswith("fal.ai didn't accept the request Reverie sent") and "Sketch" in said
+    assert "value_error" not in said and "816" not in said

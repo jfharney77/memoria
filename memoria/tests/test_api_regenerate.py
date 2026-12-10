@@ -524,7 +524,7 @@ def test_legacy_fal_take_gets_cloud_settings(app_module, client, legacy_clip, mo
     lg = legacy_clip(prompt="a wave", backend="fal")
     new = _row(app_module, _regen(client, lg["clip_id"]).json()["clip_id"])
     assert new["backend"] == "fal"
-    assert json.loads(new["settings"]) == {"backend": "fal", "model": "fal-ai/wan-i2v", "seconds": 5}
+    assert json.loads(new["settings"]) == {"backend": "fal", "model": "fal-ai/wan/v2.2-a14b/image-to-video", "seconds": 5}
 
 
 def test_legacy_take_without_backend_follows_the_configured_default(app_module, client, legacy_clip,

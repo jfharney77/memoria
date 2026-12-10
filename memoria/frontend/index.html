@@ -517,6 +517,7 @@ function renderDirect() {
           tap a face to direct that person · the style preview updates with the era</div>
         <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<button type="button" class="ctl" id="kept-recipe" data-k="kept-recipe">HOW THIS WAS MADE</button>
+${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data-k="hear-kept">PLAY WITH SOUND</button>` : ""}
             <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
             <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
           <button type="button" class="ctl" id="remove-photo" data-k="remove-photo">REMOVE FROM THE SHOEBOX</button>
@@ -610,6 +611,7 @@ function renderDirect() {
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#save-copy")?.addEventListener("click", saveCopy);
+  $("#hear-kept")?.addEventListener("click", hearKept);
 }
 // Leaving Direct: the album opens with focus on the print that was being directed.
 async function backToAlbum() {
@@ -850,8 +852,40 @@ function soundNote(sd) {
   if ((sd.skipped || []).length) parts.push("cloud sound isn't used for Sketch takes — they stay on this computer");
   return parts.join("\n") || "none";
 }
+/* ---------- sound for a take that is already made ---------- */
+async function hearKept() {
+  const t = state.photo?.kept_clip;
+  if (!t?.url) return;
+  await quietModal(`
+    <h2 class="hx modal-title">${esc(state.photo.caption || "The live imagining")}</h2>
+    <video src="${esc(t.url)}" controls autoplay playsinline aria-label="The live imagining, with sound"
+      style="display:block;width:100%;max-height:60vh;margin-bottom:16px;background:var(--raised)"></video>
+    <div style="display:flex;gap:12px">
+      <button type="button" class="secondary" data-val="" data-first>Close</button>
+    </div>`, true, {back: "hear-kept"});
+}
+async function addSound(t) {
+  let res;
+  try { res = await api(`/api/clips/${t.id}/sound`, {method: "POST"}); }
+  catch (err) { return showToast(err.message); }
+  showToast("Adding sound to this take… the picture stays as it is.", true);
+  for (;;) {   // the take is not remade; this only waits for the sound to be laid under it
+    await new Promise(r => setTimeout(r, 2000));
+    try { res = await api(`/api/clips/${t.id}/sound`); }
+    catch (err) { return showToast("Could not check on the sound: " + err.message); }
+    if (!res.adding) break;
+  }
+  Object.assign(t, res.clip);
+  if (state.screen === "direct") { renderDirect(); if (state.drawerOpen) renderDrawer(true); }
+  showToast(res.has_sound ? "Sound added. Tap the take to hear it, or use PLAY WITH SOUND once it is kept."
+    : "The sound couldn't be added, so the take is still silent. DETAILS says what happened.");
+}
 async function showRecipe(t, what) {
   if (!t) return;
+  let canAddSound = false;
+  if (t.id && t.status === "done" && !hasSound(t)) {
+    try { canAddSound = (await api(`/api/clips/${t.id}/sound`)).can_add; } catch (err) { /* offer nothing */ }
+  }
   const choice = await quietModal(`
     <h2 class="hx modal-title" style="margin-bottom:6px">How ${esc(what)} was made</h2>
     <div data-desc style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
@@ -860,9 +894,11 @@ async function showRecipe(t, what) {
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       <button type="button" class="keep-btn ready" data-val="exact">Regenerate with this exact prompt</button>
       <button type="button" class="secondary" data-val="tweak">Tweak prompt</button>
+      ${canAddSound ? `<button type="button" class="secondary" data-val="sound">Add sound to this take</button>` : ""}
       <button type="button" class="secondary" data-val="" data-first>Close</button>
     </div>`, true);
   if (choice === "exact") return regenerate(t, {});
+  if (choice === "sound") return addSound(t);
   if (choice !== "tweak") return;
   const edited = await quietModal(`
     <h2 class="hx modal-title">Tweak the prompt</h2>

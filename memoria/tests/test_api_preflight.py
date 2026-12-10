@@ -84,7 +84,7 @@ def test_backend_resolution(client, gpu, monkeypatch, body, env, expected):
     out = _post(client, **body)
     assert out["settings"]["backend"] == expected
     if expected == "fal":
-        assert out["settings"] == {"backend": "fal", "model": "fal-ai/wan-i2v", "seconds": 5}
+        assert out["settings"] == {"backend": "fal", "model": "fal-ai/wan/v2.2-a14b/image-to-video", "seconds": 5}
         assert out["need_gb"] is None and out["have_gb"] is None
     else:
         assert out["need_gb"] is not None and out["have_gb"] == 100.0
@@ -136,7 +136,7 @@ def test_fal_never_probes_the_gpu(client, monkeypatch):
 
 def test_fal_ignores_size_and_seconds(client, gpu):
     out = _post(client, engine="restore", size="small", seconds=3)
-    assert out["settings"] == {"backend": "fal", "model": "fal-ai/wan-i2v", "seconds": 5}
+    assert out["settings"] == {"backend": "fal", "model": "fal-ai/wan/v2.2-a14b/image-to-video", "seconds": 5}
 
 
 # ------------------------------------------------------------- route: takes
@@ -910,7 +910,7 @@ def test_resolve_settings_dimensions_suit_the_model():
 
 def test_resolve_settings_fal(monkeypatch):
     assert video.resolve_settings((480, 640), "fal", size="small", seconds=3) == \
-           {"backend": "fal", "model": "fal-ai/wan-i2v", "seconds": 5}
+           {"backend": "fal", "model": "fal-ai/wan/v2.2-a14b/image-to-video", "seconds": 5}
     monkeypatch.setenv("FAL_MODEL", "fal-ai/veo3/image-to-video")
     assert video.resolve_settings(None, "fal")["model"] == "fal-ai/veo3/image-to-video"
 

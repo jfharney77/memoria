@@ -111,8 +111,8 @@ class Server:
             MEMORIA_DATA=str(self.data), MEMORIA_TEST_CONTROL=str(self.control),
             MEMORIA_FAKE_MP4=str(sample_mp4),
             # pin everything backend/.env or the shell could otherwise change
-            FAL_KEY="", VIDEO_BACKEND="local", NUM_STEPS="30", NUM_FRAMES="121",
-            LTX_MODEL="Lightricks/LTX-Video", FAL_MODEL="fal-ai/wan-i2v",
+            FAL_KEY="", AMBIENCE_BACKEND="none", VOICE_BACKEND="none", VIDEO_BACKEND="local", NUM_STEPS="30", NUM_FRAMES="121",
+            LTX_MODEL="Lightricks/LTX-Video", FAL_MODEL="fal-ai/wan/v2.2-a14b/image-to-video",
             VRAM_BASE_GB="4.5", VRAM_GB_PER_TOKEN="0.0004", PYTHONUNBUFFERED="1",
             MEMORIA_ALLOWED_HOSTS="127.0.0.1,localhost",
         )
@@ -1021,7 +1021,7 @@ def test_imagine_again_asks_before_a_batch_the_preflight_says_wont_work(rv):
     page.locator(".modal-title", has_text="None of the takes developed.").wait_for()
     expect(rv.modal).to_contain_text(NO_KEY_SENTENCE)
     rv.assert_no_raw_exception_text()
-    assert [(c["backend"], c["settings"]["model"]) for c in server.calls()[1:]] == [("fal", "fal-ai/wan-i2v")] * 2
+    assert [(c["backend"], c["settings"]["model"]) for c in server.calls()[1:]] == [("fal", "fal-ai/wan/v2.2-a14b/image-to-video")] * 2
     assert {r["error_detail"] for r in server.rows("SELECT error_detail FROM clips WHERE status='failed'")} == {
         "RuntimeError: Set FAL_KEY to use the cloud backend."}
     rv.modal_button("Close").click()

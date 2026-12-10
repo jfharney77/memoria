@@ -38,6 +38,8 @@ BARE_MOTION_PROMPT = ("The moment in the photograph continues. Small, natural mo
 # drift 4.6 vs 7.0 over eight takes with the wording above, worst case 8.7 vs 13.5.
 DEFAULT_NEGATIVE_PROMPT = "worst quality, inconsistent motion, blurry, jittery, distorted"
 
+DEFAULT_FAL_MODEL = "fal-ai/wan/v2.2-a14b/image-to-video"
+
 STAGES = ("loading_model", "generating", "encoding")
 
 FPS = 24
@@ -98,7 +100,7 @@ def resolve_settings(image_size: tuple[int, int] | None, backend: str,
         num_frames = _env_int("NUM_FRAMES", num_frames)
     if backend == "fal":
         # Cloud clips are always 5 s at the model's own resolution.
-        return {"backend": "fal", "model": os.getenv("FAL_MODEL", "fal-ai/wan-i2v"), "seconds": 5}
+        return {"backend": "fal", "model": os.getenv("FAL_MODEL", DEFAULT_FAL_MODEL), "seconds": 5}
     return {
         "backend": "local",
         "model": os.getenv("LTX_MODEL", "Lightricks/LTX-Video"),
@@ -309,14 +311,42 @@ def _generate_local(image_path: str, prompt: str, out_path: str, settings: dict 
 
 # ------------------------------------------------------------------ fal
 
+def _fal_aspect(width: int, height: int) -> str:
+    """The nearest shape Wan on fal.ai will make. 'auto' is refused for shapes it can't
+    serve (a 3:4 phone photo resolved to 816x1104 and failed, 2026-12-05), so always say."""
+    r = width / height if width and height else 1.5
+    return "1:1" if 0.85 <= r <= 1.18 else ("16:9" if r > 1 else "9:16")
+
+
+def _fal_arguments(model: str, image_url: str, prompt: str, negative_prompt: str, seed: int,
+                   size: tuple[int, int] | None = None) -> dict:
+    """Inputs for the endpoint, read from fal.ai's published schemas on 2026-12-05.
+
+    Wan takes a seed and a resolution and makes about 5 seconds by default (it has no
+    duration field). Kling wants duration as the string "5" and has no seed. Anything else
+    gets the fields every image-to-video endpoint shares; check its schema before relying on it.
+    """
+    args = {"image_url": image_url, "prompt": prompt}
+    if negative_prompt:
+        args["negative_prompt"] = negative_prompt
+    if "kling" in model:
+        args["duration"] = "5"
+    else:
+        args["seed"] = seed
+        if "/wan/" in model:
+            args["resolution"] = os.getenv("FAL_RESOLUTION", "720p")
+            if size:
+                args["aspect_ratio"] = _fal_aspect(*size)
+    return args
+
+
 def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, on_stage,
                   negative_prompt: str, seed: int) -> str:
     """Hosted generation via fal.ai. Set FAL_KEY, optionally FAL_MODEL.
 
-    Good FAL_MODEL choices (check fal.ai for current ids/pricing):
-      fal-ai/wan-i2v            — open-weights quality, cheap
-      fal-ai/kling-video/v2/master/image-to-video — great human motion
-      fal-ai/veo3/image-to-video — frontier, can include audio
+    fal.ai renames and retires endpoints (the old default, fal-ai/wan-i2v, was gone by
+    2026-12-05), so DEFAULT_FAL_MODEL will need the same care again. Check fal.ai for
+    current ids and prices; _fal_arguments() knows the Wan and Kling input shapes.
     """
     import fal_client
     import tempfile
@@ -331,13 +361,14 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
     with tempfile.TemporaryDirectory(prefix="reverie-fal-") as tmp:
         upload = os.path.join(tmp, "photo.jpg")
         cloud_copy(image_path, upload)
+        from PIL import Image
+        with Image.open(upload) as im:
+            size = im.size
         image_url = fal_client.upload_file(upload)
+    model = settings.get("model") or os.getenv("FAL_MODEL", DEFAULT_FAL_MODEL)
     handle = fal_client.submit(
-        settings.get("model") or os.getenv("FAL_MODEL", "fal-ai/wan-i2v"),
-        # seed/negative_prompt are honoured by wan-i2v; endpoints without them ignore or
-        # reject extra fields, so check the endpoint's schema when changing FAL_MODEL.
-        arguments={"image_url": image_url, "prompt": prompt, "duration": 5,
-                   "negative_prompt": negative_prompt, "seed": seed},
+        model,
+        arguments=_fal_arguments(model, image_url, prompt, negative_prompt, seed, size),
     )
     # Poll with a deadline: a stalled cloud queue must not hold the only worker forever.
     deadline = time.monotonic() + (_env_int("FAL_TIMEOUT_SECONDS", 900) or 900)

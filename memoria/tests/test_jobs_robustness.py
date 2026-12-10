@@ -713,7 +713,7 @@ def test_every_rung_of_the_ladder_suits_the_model_and_gets_lighter():
             cost = s["width"] * s["height"] * s["num_frames"]
 
 
-@pytest.mark.parametrize("settings", [None, {}, {"backend": "fal", "model": "fal-ai/wan-i2v", "seconds": 5},
+@pytest.mark.parametrize("settings", [None, {}, {"backend": "fal", "model": "fal-ai/wan/v2.2-a14b/image-to-video", "seconds": 5},
                                       {"size": "standard", "num_frames": 121, "width": 704, "height": 480}])
 def test_step_down_is_only_for_local_takes(settings):
     assert video.step_down(settings) is None

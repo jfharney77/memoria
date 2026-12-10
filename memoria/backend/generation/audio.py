@@ -21,6 +21,7 @@ Sound is best-effort by design: run_job() keeps a silent take if any of this fai
 records what happened in the take's settings. Each local backend is loaded for one job and
 released, because it shares 8 GB of VRAM (and the system's RAM) with the video model.
 """
+import re
 import gc
 import os
 import subprocess
@@ -42,12 +43,19 @@ def ambience_backend() -> str:
     return b if b in AMBIENCE_BACKENDS else "none"
 
 
+MAX_SCENE_IN_SOUND = 200
+
+
 def ambience_prompt(occasion: str | None = None, scene: str = "") -> str:
-    """What the day sounded like. Built from the occasion pack's ambience notes; the scene
-    direction is left out on purpose, since it describes motion (and people) rather than sound."""
+    """What the moment sounded like: the scene direction first ("the dog barks"), then the
+    occasion pack's ambience notes. Per-person directions and spoken lines never come here:
+    a line is somebody's voice, which belongs to voice.py and needs their consent."""
     from backend.generation.prompts import OCCASIONS
     notes = OCCASIONS.get(occasion or "", {}).get("ambience") or DEFAULT_AMBIENCE
-    return f"Ambient sound, home-video recording: {notes}. Natural, unobtrusive, no music."
+    scene = re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d', "", scene or "")   # quoted words are speech
+    scene = " ".join(scene.split())[:MAX_SCENE_IN_SOUND].rstrip(" .!?\u2026,;:")
+    lead = f"{scene[0].upper()}{scene[1:]}. " if scene else ""
+    return f"{lead}Ambient sound, home-video recording: {notes}. Natural, unobtrusive, no music."
 
 
 def generate_ambience(video_path: str, prompt: str, out_dir: str, backend: str | None = None, *,

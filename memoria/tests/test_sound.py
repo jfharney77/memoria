@@ -163,12 +163,26 @@ def test_ambience_prompt_for_an_unknown_occasion_is_room_tone(occasion):
 
 
 @pytest.mark.parametrize("occasion", [None, "Birthday", "Tuesday"])
-def test_scene_text_never_reaches_the_ambience_prompt(occasion):
-    scene = 'Danny says "zxqv hello there" and waves at the zebra'
-    text = audio.ambience_prompt(occasion, scene)
-    assert text == audio.ambience_prompt(occasion)
-    for word in ("Danny", "zxqv", "zebra", "waves", "hello there"):
-        assert word not in text
+def test_the_scene_direction_leads_the_ambience_prompt_but_quoted_speech_does_not(occasion):
+    """'The dog barks' has to reach the sound model; somebody's words must not (2026-12-05)."""
+    text = audio.ambience_prompt(occasion, '  the dog barks twice.  ')
+    assert text == "The dog barks twice. " + audio.ambience_prompt(occasion)
+    spoken = audio.ambience_prompt(occasion, 'Danny says "zxqv hello there" and the dog barks')
+    assert spoken.startswith("Danny says and the dog barks. Ambient sound")
+    assert "zxqv" not in spoken and "hello there" not in spoken
+    assert audio.ambience_prompt(occasion, '"only words"') == audio.ambience_prompt(occasion)
+    assert audio.ambience_prompt(occasion, "   ") == audio.ambience_prompt(occasion)
+    long = audio.ambience_prompt(occasion, "bark " * 200)
+    assert len(long) < len(audio.ambience_prompt(occasion)) + audio.MAX_SCENE_IN_SOUND + 3
+
+
+def test_per_person_directions_and_lines_never_reach_the_ambience_prompt(studio, clip, monkeypatch):
+    monkeypatch.setenv("AMBIENCE_BACKEND", "stable-audio")
+    note = sound.add_sound(str(clip), occasion="Birthday", scene="",
+                           directions=[{"name": "Gran", "action": "claps qwzx", "line": "happy vbnm day"}],
+                           voices={}, video_backend="local", seconds=3, seed=1, on_stage=lambda *a: None)
+    assert note["ambience_prompt"] == audio.ambience_prompt("Birthday")
+    assert "qwzx" not in note["ambience_prompt"] and "vbnm" not in note["ambience_prompt"]
 
 
 def test_ambience_prompt_asks_for_no_music_and_the_negative_rules_out_speech():
@@ -1353,14 +1367,14 @@ def test_add_sound_ambience_only(studio, clip, monkeypatch):
     note = sound.add_sound(str(clip), occasion="Beach vacation", scene="Danny zooms past the zebra",
                            directions=DIRECTIONS, voices=VOICES, video_backend="local",
                            seconds=3, seed=777, on_stage=on_stage)
-    prompt = audio.ambience_prompt("Beach vacation")
+    prompt = audio.ambience_prompt("Beach vacation", "Danny zooms past the zebra")
     assert note == {"ambience": "stable-audio", "ambience_prompt": prompt, "voices": [], "failed": [],
                     "skipped": []}
     assert seen == [("adding_sound", None)]
     call = studio.ambience_calls[0]
     assert call["video_path"] == str(clip) and call["backend"] == "stable-audio"
     assert (call["seconds"], call["seed"]) == (3, 777)
-    assert call["prompt"] == prompt and "zebra" not in prompt and "Hello, my loves" not in prompt
+    assert call["prompt"] == prompt and "zebra" in prompt and "Hello, my loves" not in prompt
     assert studio.speak_calls == []  # no voice backend, so nobody speaks
 
     # one track, the room at its stand-alone level, mixed beside the clip and swapped in
@@ -1604,7 +1618,7 @@ def test_add_sound_end_to_end_gives_the_clip_a_sound_track(ffmpeg, tiny_video, t
     note = sound.add_sound(str(clip), occasion="Beach vacation", scene="the tide comes in",
                            video_backend="local", seconds=2, seed=5, on_stage=on_stage)
 
-    prompt = audio.ambience_prompt("Beach vacation")
+    prompt = audio.ambience_prompt("Beach vacation", "the tide comes in")
     assert note == {"ambience": "stable-audio", "ambience_prompt": prompt, "voices": [], "failed": [],
                     "skipped": []}
     assert made == [(str(clip), prompt, "stable-audio", 2, 5)] and seen == [("adding_sound", None)]

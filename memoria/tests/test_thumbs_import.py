@@ -1094,3 +1094,34 @@ def test_extension_and_contents_must_agree_about_heic(app_module, client, fake_p
         assert r.json()["detail"] == NOT_A_PHOTO
     assert photo_count(app_module) == before
 
+
+
+def _mpo_bytes(size=(320, 240)) -> bytes:
+    """A phone-style JPEG with a second picture inside (Pillow calls the format MPO)."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", size, (200, 120, 60)).save(
+        buf, format="MPO", save_all=True, append_images=[Image.new("RGB", (80, 60), (10, 10, 10))])
+    data = buf.getvalue()
+    assert Image.open(io.BytesIO(data)).format == "MPO"
+    return data
+
+
+@pytest.mark.parametrize("name", ["IMG_9542.jpeg", "IMG_9542.jpg", "IMG_9542.JPEG"])
+def test_a_phone_jpeg_with_a_second_picture_inside_is_a_photo(client, app_module, name):
+    """iPhones and others write these; they were refused as 'not a photo' (found 2026-12-05)."""
+    import io
+    from PIL import Image
+    data = _mpo_bytes()
+    r = client.post("/api/photos", files={"file": (name, data, "image/jpeg")})
+    assert r.status_code == 200, r.text
+    stored = app_module.DATA / "originals" / r.json()["url"].split("/media/originals/")[1]
+    assert stored.read_bytes() == data                       # kept exactly as it came
+    entry = next(p for p in client.get("/api/photos").json() if p["id"] == r.json()["id"])
+    assert (entry["width"], entry["height"]) == (320, 240)
+    thumb = client.get(entry["thumb"])
+    assert thumb.status_code == 200 and Image.open(io.BytesIO(thumb.content)).format == "JPEG"
+    bulk = client.post("/api/photos/bulk", files=[("files", ("other.jpeg", _mpo_bytes((300, 200)), "image/jpeg"))])
+    assert [a["filename"] for a in bulk.json()["added"]] == ["other.jpeg"] and bulk.json()["skipped"] == []
+    client.delete(f"/api/photos/{r.json()['id']}"); client.delete(f"/api/photos/{bulk.json()['added'][0]['id']}")

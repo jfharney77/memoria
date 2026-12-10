@@ -53,6 +53,18 @@ def friendly(exc: BaseException, settings: dict | None = None) -> str:
         if isinstance(e, OSError) and e.errno == errno.ENOSPC:
             return ("The disk is full, so the take couldn't be saved. "
                     "Free up some space, then try again.")
+        if "content checker" in text or "content_policy" in text or "flagged" in text:
+            return ("fal.ai's content checker turned this one down, so nothing was made. "
+                    "It looks at the wording and the photo. Describe the moment differently, "
+                    "or choose Sketch to make it on this computer.")
+        if backend == "fal" and "'loc': ['body'" in str(e):
+            return ("fal.ai didn't accept the request Reverie sent for this photo, so nothing was made. "
+                    "That is a fault in Reverie's settings for this cloud model, not in your photo. "
+                    "Choose Sketch for now.")
+        if "application" in text and "not found" in text:
+            return ("The cloud model Restore is set to use is no longer offered by fal.ai. "
+                    "Set FAL_MODEL in backend/.env to a current image-to-video model from fal.ai "
+                    "and restart Reverie, or choose Sketch.")
         if "fal_key" in text:
             return ("Restore needs a fal.ai account key and none is set up. "
                     "Add FAL_KEY to backend/.env and restart Reverie, or choose Sketch.")

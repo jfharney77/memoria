@@ -557,9 +557,96 @@ def run_job(clip_id: str):
         _cancel_requested.discard(clip_id)
 
 
+_sound_jobs: set[str] = set()   # finished takes that are having sound added right now
+_sound_lock = threading.Lock()
+SOUND_NOT_SET_UP = ("Sound isn't set up yet. Set AMBIENCE_BACKEND in backend/.env "
+                    "and restart Reverie.")
+SOUND_STAYS_LOCAL = ("A Sketch take stays on this computer, so it can't be sent to the cloud "
+                     "for sound. Make a Restore take, or set up sound on this computer.")
+
+
+def _take_has_sound(settings: dict | None) -> bool:
+    note = (settings or {}).get("sound") or {}
+    return bool(note.get("ambience") or note.get("voices"))
+
+
+def _take_directions(row) -> list:
+    import json
+    try:
+        directions = json.loads(row["directions"]) if row["directions"] else []
+    except ValueError:
+        directions = []
+    return directions if isinstance(directions, list) else []
+
+
+def _sound_plan(row) -> tuple[dict, str | None]:
+    """What sound could be added to this finished take, and why not when it can't be."""
+    from backend.generation import sound
+    settings = _settings(row) or {}
+    backend = settings.get("backend") or row["backend"] or "local"
+    plan = sound.planned(_take_directions(row), _voice_samples(), backend)
+    if row["status"] != "done" or not row["filename"]:
+        return plan, "Sound can only be added to a finished take."
+    if _take_has_sound(settings):
+        return plan, "This take already has sound."
+    if plan["ambience"] == "none" and not plan["lines"]:
+        return plan, SOUND_STAYS_LOCAL if plan["skipped"] else SOUND_NOT_SET_UP
+    return plan, None
+
+
+def add_sound_to_take(clip_id: str) -> dict | None:
+    """Lay sound under a take that is already made, without remaking the picture.
+
+    Works on a copy and swaps it in only when sound was really added, so a failure leaves
+    the take exactly as it was. The note (what was added, or what failed) is stored in the
+    take's settings like the note from a take made with sound."""
+    import json
+    import shutil
+    from backend.generation import audio, sound
+    work = CLIPS_DIR / f"{clip_id}.part.mp4"
+    try:
+        with db() as conn:
+            row = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not row or _sound_plan(row)[1]:
+            return None
+        settings = _settings(row) or {}
+        final = CLIPS_DIR / row["filename"]
+        originals.guard_derivative(work)
+        shutil.copyfile(final, work)
+        try:
+            seconds = audio.media_seconds(str(final)) or settings.get("seconds", 5)
+        except Exception:
+            seconds = settings.get("seconds", 5)
+        note = sound.add_sound(
+            str(work), occasion=row["occasion"], scene=row["scene"] or "",
+            directions=_take_directions(row), voices=_voice_samples(),
+            video_backend=settings.get("backend") or row["backend"] or "local",
+            seconds=seconds, seed=row["seed"])
+        if not note:
+            return None
+        if _take_has_sound({"sound": note}):
+            note["added_at"] = int(time.time())
+        with _originals_lock:  # the same lock a discard takes: no swap into a take being removed
+            landed = _write("UPDATE clips SET settings=? WHERE id=? AND status='done' AND filename=?",
+                            (json.dumps({**settings, "sound": note}), clip_id, row["filename"]))
+            if landed and note.get("added_at"):
+                os.replace(work, final)
+        return note if landed else None
+    finally:
+        work.unlink(missing_ok=True)
+        Path(str(work) + ".sound.mp4").unlink(missing_ok=True)
+        _sound_jobs.discard(clip_id)
+
+
 def worker_loop():
     while True:
         clip_id = job_queue.get()
+        if isinstance(clip_id, tuple):  # ("sound", clip id): sound for a take that already exists
+            try:
+                add_sound_to_take(clip_id[1])
+            except Exception:
+                _sound_jobs.discard(clip_id[1])
+            continue
         try:
             run_job(clip_id)
         except Exception:  # never let one bad job kill the only worker
@@ -971,6 +1058,15 @@ def _recipe(c) -> dict:
     }
 
 
+def _clip_url(c) -> str | None:
+    """Where a take plays from. Sound added afterwards changes the file under the same
+    name, so that case carries a version for the browser to notice."""
+    if not c["filename"]:
+        return None
+    added = ((_settings(c) or {}).get("sound") or {}).get("added_at")
+    return f"/media/clips/{c['filename']}" + (f"?v={int(added)}" if added else "")
+
+
 def _clip_json(c, conn=None) -> dict:
     import json
     return {
@@ -981,7 +1077,7 @@ def _clip_json(c, conn=None) -> dict:
         "stalled": _stalled(c),
         "error": c["error"],
         "settings": _settings(c),
-        "url": f"/media/clips/{c['filename']}" if c["filename"] else None,
+        "url": _clip_url(c),
         "prompt": c["prompt"],
         "era": c["era"],
         "occasion": c["occasion"],
@@ -1043,7 +1139,9 @@ MAX_BULK_FILES = 200
 def _check_photo(data: bytes, ext: str = ".jpg"):
     """Only store what really is a photo: the bytes become an immutable original."""
     from PIL import Image
-    allowed = ("HEIF",) if ext in HEIF_EXTS else ("JPEG", "PNG", "WEBP")
+    # MPO is what phones write when a JPEG carries a second picture (a depth or brightness
+    # map). It is a normal JPEG to every browser and to the video models, which use the first.
+    allowed = ("HEIF",) if ext in HEIF_EXTS else ("JPEG", "MPO", "PNG", "WEBP")
     try:
         with Image.open(io.BytesIO(data)) as im:
             fmt, (w, h) = im.format, im.size
@@ -1308,6 +1406,39 @@ def _cancel(conn, rows) -> dict:
             _cancel_requested.add(r["id"])
             stopping.append(r["id"])
     return {"ok": True, "cancelled": cancelled, "stopping": stopping}
+
+
+def _sound_status(clip_id: str) -> dict:
+    with db() as conn:
+        c = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not c or not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL",
+                                     (c["photo_id"],)).fetchone():
+            raise HTTPException(404, "clip not found")
+        adding = clip_id in _sound_jobs
+        _plan, why_not = _sound_plan(c)
+        return {"clip_id": clip_id, "adding": adding, "has_sound": _take_has_sound(_settings(c)),
+                "can_add": not adding and why_not is None,
+                "reason": None if adding else why_not, "clip": _clip_json(c, conn)}
+
+
+@app.get("/api/clips/{clip_id}/sound")
+def sound_status(clip_id: str):
+    """Whether sound can be added to this finished take, or is being added now."""
+    return _sound_status(clip_id)
+
+
+@app.post("/api/clips/{clip_id}/sound")
+def add_sound_later(clip_id: str):
+    """Add sound to a take that is already made. The picture is not remade."""
+    with _sound_lock:
+        status = _sound_status(clip_id)
+        if status["adding"]:
+            raise HTTPException(409, "Sound is already being added to this take.")
+        if not status["can_add"]:
+            raise HTTPException(409, status["reason"])
+        _sound_jobs.add(clip_id)
+    job_queue.put(("sound", clip_id))
+    return {**status, "adding": True, "can_add": False}
 
 
 @app.post("/api/clips/{clip_id}/cancel")

@@ -27,7 +27,7 @@ uvicorn backend.app:app --reload --port 8000   # serves API + UI at http://local
 
 Tests: `pip install -r requirements-dev.txt && python -m pytest` (from `memoria/`; no GPU, no network — generation is faked). `tests/test_browser.py` drives the real page in Chrome against `tests/browser_server.py` and skips itself when Chrome or Playwright is missing; `-m 'not browser'` leaves it out for a fast run. No linter is configured. First local generation downloads LTX-Video (~10 GB).
 
-Cloud backend: `export FAL_KEY=...` (optionally `FAL_MODEL`, default `fal-ai/wan-i2v`). Tuning env vars: `VIDEO_BACKEND=local|fal`, `LTX_MODEL`, `NUM_FRAMES` (default 121 ≈ 5 s @ 24 fps), `NUM_STEPS` (default 30; use ~8 with a distilled checkpoint).
+Cloud backend: `export FAL_KEY=...` (optionally `FAL_MODEL`, default `fal-ai/wan/v2.2-a14b/image-to-video`). Tuning env vars: `VIDEO_BACKEND=local|fal`, `LTX_MODEL`, `NUM_FRAMES` (default 121 ≈ 5 s @ 24 fps), `NUM_STEPS` (default 30; use ~8 with a distilled checkpoint).
 
 ## Architecture
 
