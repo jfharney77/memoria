@@ -384,6 +384,7 @@ function renderDirect() {
           tap a face to direct that person · the style preview updates with the era</div>
         <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<span id="kept-recipe" style="cursor:pointer">HOW THIS WAS MADE</span>
+            <span id="download-kept" style="cursor:pointer">DOWNLOAD, LABELED AS AI-MADE</span>
             <span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
           <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
         </div>
@@ -473,6 +474,7 @@ function renderDirect() {
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
+  $("#download-kept")?.addEventListener("click", () => downloadLabeled(state.photo.kept_clip));
   if (state.drawerOpen) renderDrawer();
 }
 async function suggestScene() {
@@ -612,6 +614,35 @@ function startBatch(res, eta) {
   renderDrawer(); renderDeveloping();
   clearInterval(pollTimer);
   pollTimer = setInterval(pollBatch, 2000);
+}
+
+/* ---------- sharing: a kept clip leaves labeled as AI-made (SPEC ethics note) ---------- */
+async function downloadLabeled(t) {
+  if (!t) return;
+  const mark = await quietModal(`
+    <div class="modal-title">Download, labeled as AI-made</div>
+    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      The file always says it was imagined by AI. Sharing sites often strip that, so a small
+      AI-IMAGINED mark in the corner keeps the label with the picture.</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button class="keep-btn ready" data-val="visible">With a visible mark</button>
+      <button class="secondary" data-val="file">Label in the file only</button>
+      <button class="secondary" data-val="">Cancel</button>
+    </div>`);
+  if (!mark) return;
+  showToast("Labeling a copy for download…");
+  try {
+    const r = await fetch(`/api/clips/${t.id}/download?mark=${mark}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    const name = (/filename="?([^";]+)"?/.exec(r.headers.get("Content-Disposition") || "") || [])[1]
+      || "memory-ai-imagined.mp4";
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast("Downloaded. The copy is labeled as AI-imagined — the kept clip is unchanged.");
+  } catch (err) { showToast("Nothing was downloaded: " + err.message); }
 }
 
 /* ---------- recipe: everything needed to reproduce a take ---------- */

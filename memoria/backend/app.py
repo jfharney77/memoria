@@ -26,6 +26,7 @@ PHOTOS_DIR = DATA / "photos"        # legacy uploads (pre content-addressing); r
 ORIGINALS_DIR = DATA / "originals"  # immutable, content-addressed uploads
 CLIPS_DIR = DATA / "clips"          # the outputs tree: every take and era re-encode
 BACKUPS_DIR = DATA / "backups"      # where a backup archive is built before it's sent; never backed up
+EXPORTS_DIR = DATA / "exports"      # labeled copies on their way to a download; deleted once sent
 DB_PATH = DATA / "memoria.db"
 for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -544,6 +545,42 @@ def preflight_check(req: PreflightRequest):
     result = preflight.check(settings, takes, per_take, observed_peak_gb=observed)
     return {**result, "takes": takes, "settings": settings,
             "eta_seconds": round(per_take * takes)}
+
+
+@app.get("/api/clips/{clip_id}/download")
+def download_labeled(clip_id: str, mark: str = "visible"):
+    """A copy of a finished take, labeled as AI-made (SPEC.md ethics note). The label is
+    always in the file's metadata; mark=visible (the default) also burns it into the frame,
+    because sharing sites often strip metadata. Never falls back to the unlabeled file."""
+    import json
+    import shutil
+    import tempfile
+    from backend import labeling
+
+    if mark not in ("visible", "file"):
+        raise HTTPException(400, "mark must be 'visible' or 'file'.")
+    with db() as conn:
+        c = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not c:
+            raise HTTPException(404, "clip not found")
+        if c["status"] != "done" or not c["filename"]:
+            raise HTTPException(400, "This take isn't finished yet, so it can't be downloaded.")
+        p = conn.execute("SELECT caption FROM photos WHERE id=?", (c["photo_id"],)).fetchone()
+    settings = json.loads(c["settings"]) if c["settings"] else {}
+    caption = p["caption"] if p else ""
+    info = {"caption": caption, "model": settings.get("model"),
+            "made_at": c["finished_at"] or c["created_at"]}
+    EXPORTS_DIR.mkdir(exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix="label-", dir=EXPORTS_DIR))
+    dest = originals.guard_derivative(tmp / "labeled.mp4")
+    try:
+        labeling.label_clip(CLIPS_DIR / c["filename"], dest, info, visible=(mark == "visible"))
+    except Exception as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(500, "The labeled copy couldn't be made, so nothing was downloaded. "
+                                 "Check that ffmpeg is installed, then try again.") from exc
+    return FileResponse(dest, media_type="video/mp4", filename=labeling.download_name(caption),
+                        background=BackgroundTask(shutil.rmtree, tmp, ignore_errors=True))
 
 
 @app.post("/api/clips/{clip_id}/keep")
