@@ -54,6 +54,7 @@ backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
 backend/backup.py            one-click backup archive (database snapshot + media)
 backend/labeling.py          labels a downloaded clip as AI-made
+backend/albums.py            albums: one per photo; removing one never removes a photo
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
 frontend/tokens.css          design tokens from the Reverie handoff (the only source)
