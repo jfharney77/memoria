@@ -257,6 +257,7 @@ function renderAlbum() {
     <div class="tab-row">
       ${tabs.map(t => `<span class="tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}">${esc(t)}</span>`).join("")}
       <span class="tab" id="add-photo">+ ADD A PHOTO</span>
+      <span class="tab" id="backup">BACK UP THE SHOEBOX</span>
       <div class="tab-rule"></div>
     </div>
     <div class="grid">
@@ -266,6 +267,7 @@ function renderAlbum() {
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
+  $("#backup").addEventListener("click", backupShoebox);
   prints.forEach((p, i) => {
     const el = $(`[data-print="${p.id}"]`);
     el.addEventListener("click", () => openPrint(p));
@@ -275,6 +277,13 @@ function renderAlbum() {
       el.addEventListener("mouseleave", () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; });
     }
   });
+}
+function backupShoebox() {
+  // A plain link, not fetch(): the archive can be gigabytes, so the browser streams it to disk.
+  const a = document.createElement("a");
+  a.href = "/api/backup"; a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast("Packing the shoebox. Your browser saves the backup when it's ready.");
 }
 function printCard(p, i) {
   const rot = ROTS[i % ROTS.length], mt = MTS[i % MTS.length], tape = TAPES[i % TAPES.length];
