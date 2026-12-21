@@ -108,6 +108,8 @@ class AppFixtures:
             return route.fulfill(status=404, body="")
         if path == "/api/photos":
             return self._json(route, _photos())
+        if path == "/api/albums":
+            return self._json(route, [])
         m = re.match(r"^/api/photos/(\w+)/faces$", path)
         if m:
             return self._json(route, next(p[7] for p in PRINTS if p[0] == m.group(1)))

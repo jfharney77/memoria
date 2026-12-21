@@ -44,6 +44,8 @@ The frontend is a single dependency-free page, `frontend/index.html` (plus `fron
 - `data/clips/` → `/media/clips`: the outputs tree for every derivative (takes, era re-encodes). `originals.guard_derivative()` refuses write targets inside the originals store, and `style.apply_era` refuses read-only inputs.
 - `data/photos/` → `/media/photos`: legacy uploads from before content addressing. On startup `adopt_legacy_photos()` copies them into the store and leaves the old files in place.
 
+Albums (SPEC.md §4): `albums(id, name, created_at)` and `photos.album_id`, one album per photo, none meaning loose in the shoebox. The rules live in `backend/albums.py` (names trimmed, ≤60 characters, unique regardless of case). Deleting an album only loosens its photos; never make it delete photos, clips or originals. Album tabs sit in the tab row between EVERYTHING and the occasion tabs, with ids `album:<id>` / `occ:<NAME>`.
+
 Removing a photo takes two steps. `DELETE /api/photos/{id}` removes the derivatives and sets the photo aside (`removed_at`), but its original stays. `POST /api/originals/purge` deletes originals only when `confirm_count` equals the number of photos that will be lost. `POST /api/photos/{id}/restore` brings a set-aside photo back. Don't add any other path that deletes originals.
 
 Design constraints to preserve (from SPEC.md):

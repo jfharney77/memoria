@@ -97,6 +97,9 @@ def init_db():
                          ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
             if col not in clip_cols:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {ddl}")
+        # albums (SPEC.md §4): one album per photo, none means loose in the shoebox
+        from backend import albums as _albums
+        _albums.migrate(conn)
         # older rows stored the raw exception as the error; keep it as detail, show a sentence
         from backend.generation import errors
         for r in conn.execute("SELECT id, error, backend FROM clips WHERE status='error'").fetchall():
@@ -357,10 +360,16 @@ def _clip_json(c, conn=None) -> dict:
 
 
 @app.get("/api/photos")
-def list_photos():
+def list_photos(album: str | None = None):
+    """Every print, or one album's (album=<id>), or those in no album (album=loose)."""
+    where, args = "removed_at IS NULL", ()
+    if album == "loose":
+        where += " AND album_id IS NULL"
+    elif album:
+        where, args = where + " AND album_id=?", (album,)
     with db() as conn:
         photos = conn.execute(
-            "SELECT * FROM photos WHERE removed_at IS NULL ORDER BY created_at DESC"
+            f"SELECT * FROM photos WHERE {where} ORDER BY created_at DESC", args
         ).fetchall()
         out = []
         for p in photos:
@@ -378,6 +387,7 @@ def list_photos():
                     "url": _photo_url(p),
                     "caption": p["caption"],
                     "tender": bool(p["tender"]),
+                    "album_id": p["album_id"],
                     "date": date_label,
                     "kept_clip": _clip_json(kept) if kept else None,
                     "developing": developing,
@@ -390,19 +400,28 @@ def list_photos():
 
 
 @app.post("/api/photos")
-async def upload_photo(file: UploadFile = File(...), caption: str = ""):
+async def upload_photo(file: UploadFile = File(...), caption: str = "", album_id: str | None = None):
+    from backend import albums
+
     ext = Path(file.filename or "photo.jpg").suffix.lower() or ".jpg"
     if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise HTTPException(400, "That file isn't a photo Reverie can use. Choose a JPG, PNG or WebP.")
+    if album_id:
+        with db() as conn:
+            try:
+                albums.get(conn, album_id)
+            except albums.AlbumError as e:
+                raise HTTPException(e.status, e.message) from e
     photo_id = uuid.uuid4().hex[:12]
     sha, rel = originals.put(await file.read(), ext)  # immutable from here on
     with db() as conn:
         conn.execute(
-            "INSERT INTO photos (id, filename, caption, created_at, sha256, original)"
-            " VALUES (?,?,?,?,?,?)",
-            (photo_id, Path(rel).name, caption, time.time(), sha, rel),
+            "INSERT INTO photos (id, filename, caption, created_at, sha256, original, album_id)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (photo_id, Path(rel).name, caption, time.time(), sha, rel, album_id or None),
         )
-    return {"id": photo_id, "url": f"/media/originals/{rel}", "sha256": sha}
+    return {"id": photo_id, "url": f"/media/originals/{rel}", "sha256": sha,
+            "album_id": album_id or None}
 
 
 @app.post("/api/photos/{photo_id}/animate")
@@ -809,6 +828,61 @@ def download_backup():
                  "X-Memoria-Skipped": str(len(manifest["skipped"]))},
         background=BackgroundTask(dest.unlink, missing_ok=True),
     )
+
+
+# ---------------------------------------------------------------- albums
+# Removing an album never removes a photo; its prints go back to being loose.
+
+
+class AlbumName(BaseModel):
+    name: str
+
+
+class AlbumChoice(BaseModel):
+    album_id: str | None = None  # None = loose in the shoebox
+
+
+def _album_call(fn, *args):
+    from backend import albums
+    with db() as conn:
+        try:
+            return fn(conn, *args)
+        except albums.AlbumError as e:
+            raise HTTPException(e.status, e.message) from e
+
+
+@app.get("/api/albums")
+def list_albums():
+    from backend import albums
+    with db() as conn:
+        rows = albums.listing(conn)
+    return [{"id": a["id"], "name": a["name"], "count": a["count"],
+             "cover_url": _photo_url(a["cover"]) if a["cover"] else None} for a in rows]
+
+
+@app.post("/api/albums")
+def create_album(req: AlbumName):
+    from backend import albums
+    return _album_call(albums.create, req.name)
+
+
+@app.patch("/api/albums/{album_id}")
+def rename_album(album_id: str, req: AlbumName):
+    from backend import albums
+    return _album_call(albums.rename, album_id, req.name)
+
+
+@app.delete("/api/albums/{album_id}")
+def delete_album(album_id: str):
+    from backend import albums
+    return {"ok": True, "photos_loosened": _album_call(albums.remove, album_id)}
+
+
+@app.put("/api/photos/{photo_id}/album")
+def set_photo_album(photo_id: str, req: AlbumChoice):
+    from backend import albums
+    _album_call(albums.assign, photo_id, req.album_id)
+    return {"ok": True, "album_id": req.album_id}
 
 
 # ------------------------------------------------------------- media + UI
