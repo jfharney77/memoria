@@ -31,6 +31,7 @@ DB_PATH = DATA / "memoria.db"
 for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
+from backend import cancelling  # noqa: E402
 from backend.originals import OriginalsStore  # noqa: E402
 
 originals = OriginalsStore(ORIGINALS_DIR)
@@ -100,6 +101,8 @@ def init_db():
         # albums (SPEC.md §4): one album per photo, none means loose in the shoebox
         from backend import albums as _albums
         _albums.migrate(conn)
+        # stopping a take (cancelling.py): the API asks, the worker stops at its next report
+        cancelling.migrate(conn)
         # older rows stored the raw exception as the error; keep it as detail, show a sentence
         from backend.generation import errors
         for r in conn.execute("SELECT id, error, backend FROM clips WHERE status='error'").fetchall():
@@ -128,16 +131,19 @@ def adopt_legacy_photos():
 
 adopt_legacy_photos()
 
-# Job states, in order. A take is one job.
-ACTIVE = ("loading_model", "generating", "encoding")
+# Job states, in order. A take is one job. It ends done, failed or cancelled (stopped
+# by the person; see cancelling.py).
+ACTIVE = cancelling.ACTIVE
 PENDING = ("queued",) + ACTIVE
 # Seconds per take before any take has finished on this machine (the UI's honest ETAs).
 DEFAULT_TAKE_SECONDS = {"local": 240.0, "fal": 60.0}
 
 # Jobs left queued or in progress by a previous process died with it — requeue the
-# queued ones after the worker starts; mark the interrupted ones as failed.
+# queued ones after the worker starts; mark the interrupted ones as failed, except those
+# already being stopped, which end as cancelled (they were going to stop anyway).
 with db() as _conn:
     from backend.generation.errors import INTERRUPTED as _INTERRUPTED
+    cancelling.settle_after_restart(_conn)
     _conn.execute(
         f"UPDATE clips SET status='failed', error=?, error_detail='server stopped mid-job'"
         f" WHERE status IN ('running',{','.join('?' * len(ACTIVE))})",
@@ -153,27 +159,29 @@ job_queue: "queue.Queue[str]" = queue.Queue()
 
 
 def run_job(clip_id: str):
-    """Make one take. Every failure ends as status='failed' with a plain-language error."""
+    """Make one take. Every failure ends as status='failed' with a plain-language error;
+    a take that was stopped ends as status='cancelled' with no error and no file."""
     import json
     from backend.generation import errors
     from backend.generation import video as video_gen
 
     with db() as conn:
         row = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
-    if not row or row["status"] != "queued":
-        return
+        # one conditional UPDATE: a take stopped while it waited is never started
+        if not row or not cancelling.claim(conn, clip_id):
+            return
     backend = row["backend"] or os.getenv("VIDEO_BACKEND", "local")
     settings = json.loads(row["settings"]) if row["settings"] else None
 
     def set_stage(stage, progress=None):
+        # raises cancelling.Cancelled once a stop is requested, which unwinds the backend
+        # from inside its own progress callback (local: within one denoising step)
         with db() as conn:
-            conn.execute("UPDATE clips SET status=?, progress=? WHERE id=?",
-                         (stage, progress, clip_id))
+            cancelling.report(conn, clip_id, stage, progress)
 
-    with db() as conn:
-        conn.execute("UPDATE clips SET status='generating', progress=NULL, started_at=? WHERE id=?",
-                     (time.time(), clip_id))
     report = {}
+    out_path = None
+    stopped = False
     try:
         photo_path = _photo_path(row["photo_id"])
         if not photo_path.exists():
@@ -197,20 +205,36 @@ def run_job(clip_id: str):
             set_stage("encoding")
             style.apply_era(str(out_path), row["era"])
         with db() as conn:
-            conn.execute(
-                "UPDATE clips SET status='done', filename=?, error=NULL, error_detail=NULL,"
-                " progress=1, finished_at=?, peak_vram_gb=?, seed=COALESCE(seed, ?) WHERE id=?",
-                (out_path.name, time.time(), report.get("peak_vram_gb"), report.get("seed"), clip_id),
+            cancelling.finish(
+                conn, clip_id,
+                "status='done', filename=?, error=NULL, error_detail=NULL,"
+                " progress=1, finished_at=?, peak_vram_gb=?, seed=COALESCE(seed, ?)",
+                (out_path.name, time.time(), report.get("peak_vram_gb"), report.get("seed")),
             )
+    except cancelling.Cancelled:
+        stopped = True
     except Exception as exc:  # every failure becomes a sentence the UI can show
         with db() as conn:
-            conn.execute(
-                "UPDATE clips SET status='failed', error=?, error_detail=?, finished_at=?,"
-                " peak_vram_gb=? WHERE id=?",
-                (errors.friendly(exc, settings or {"backend": backend}),
-                 f"{type(exc).__name__}: {exc}"[:2000], time.time(),
-                 report.get("peak_vram_gb"), clip_id),
-            )
+            if cancelling.requested(conn, clip_id):
+                # a backend that wrapped our Cancelled, or failed while being stopped:
+                # the person asked for it to stop, so it stopped
+                stopped = True
+            else:
+                conn.execute(
+                    "UPDATE clips SET status='failed', error=?, error_detail=?, finished_at=?,"
+                    " peak_vram_gb=? WHERE id=?",
+                    (errors.friendly(exc, settings or {"backend": backend}),
+                     f"{type(exc).__name__}: {exc}"[:2000], time.time(),
+                     report.get("peak_vram_gb"), clip_id),
+                )
+    if stopped:
+        # outside the except block, so the traceback no longer pins the backend's tensors
+        if out_path is not None:
+            out_path.unlink(missing_ok=True)
+        if backend == "local":
+            video_gen._free_vram()
+        with db() as conn:
+            cancelling.mark_cancelled(conn, clip_id)
 
 
 def worker_loop():
@@ -340,11 +364,17 @@ def _recipe(c) -> dict:
     }
 
 
+def _stopping(c) -> bool:
+    """A take being made whose stop was requested; it ends as cancelled shortly."""
+    return c["status"] in ACTIVE and c["cancel_requested_at"] is not None
+
+
 def _clip_json(c, conn=None) -> dict:
     import json
     return {
         "id": c["id"],
         "status": c["status"],
+        "stopping": _stopping(c),
         "progress": c["progress"],
         "eta_seconds": _eta_seconds(conn, c) if conn is not None else None,
         "error": c["error"],
@@ -532,6 +562,29 @@ def batch_status(batch_id: str):
     return {"batch_id": batch_id, "takes": takes, "eta_seconds": max(etas) if etas else None}
 
 
+def _cancel_call(fn, *args):
+    with db() as conn:
+        try:
+            return fn(conn, *args)
+        except cancelling.CancelError as e:
+            raise HTTPException(e.status, e.message) from e
+
+
+@app.post("/api/clips/{clip_id}/cancel")
+def cancel_clip(clip_id: str):
+    """Stop one take: a queued one at once, one being made at its next progress report."""
+    _cancel_call(cancelling.stop, clip_id)
+    with db() as conn:
+        row = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        return _clip_json(row, conn)
+
+
+@app.post("/api/batches/{batch_id}/cancel")
+def cancel_batch(batch_id: str):
+    """Stop every take in a batch that hasn't finished. Takes already made are kept."""
+    return _cancel_call(cancelling.stop_batch, batch_id)
+
+
 class PreflightRequest(BaseModel):
     engine: str | None = None
     backend: str | None = None
@@ -647,7 +700,7 @@ def delete_clip(clip_id: str):
         if not row:
             raise HTTPException(404, "clip not found")
         if row["status"] in ACTIVE:
-            raise HTTPException(400, "This take is still being made. Wait for it to finish, then discard it.")
+            raise HTTPException(400, "This take is still being made. Stop it first, or wait for it to finish, then discard it.")
         conn.execute("DELETE FROM clips WHERE id=?", (clip_id,))
     if row["filename"]:
         originals.guard_derivative(CLIPS_DIR / row["filename"]).unlink(missing_ok=True)
@@ -714,6 +767,7 @@ def job_status(clip_id: str):
     return {
         "id": row["id"],
         "status": row["status"],
+        "stopping": _stopping(row),
         "progress": row["progress"],
         "eta_seconds": eta,
         "error": row["error"],
@@ -744,7 +798,7 @@ def delete_photo(photo_id: str):
         ).fetchone()
         if busy:
             raise HTTPException(400, "A take of this photo is still being made. "
-                                     "Wait for it to finish, then remove the photo.")
+                                     "Stop it, or wait for it to finish, then remove the photo.")
         clips = conn.execute("SELECT filename FROM clips WHERE photo_id=?", (photo_id,)).fetchall()
         for c in clips:
             if c["filename"]:

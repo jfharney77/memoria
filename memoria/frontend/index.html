@@ -186,7 +186,8 @@ const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds 
 const ACTIVE = ["loading_model", "generating", "encoding"];
 const PENDING = ["queued", ...ACTIVE];
 const STATE_LABEL = {queued: "WAITING ITS TURN", loading_model: "LOADING THE MODEL — SLOW THE FIRST TIME",
-  generating: "GENERATING", encoding: "ENCODING", done: "DONE", failed: "DIDN'T DEVELOP"};
+  generating: "GENERATING", encoding: "ENCODING", done: "DONE", failed: "DIDN'T DEVELOP",
+  cancelled: "STOPPED"};
 const LENGTHS = [{id:5, label:"5 seconds"}, {id:3, label:"3 seconds"}];
 const SIZES = [{id:"standard", label:"Standard size"}, {id:"small", label:"Small size"}];
 const ROTS = [-2.2, 1.8, -1.4, 0, 2, -1.8];
@@ -200,6 +201,7 @@ const state = {
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
   takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
+  stopped: [], batchTakes: [], batchPending: false,
   toast: "",
 };
 let pollTimer = null, toastTimer = null, preflightSeq = 0;
@@ -339,6 +341,7 @@ async function openPrint(p) {
   state.tapped = []; state.directions = {}; state.scene = "";
   state.occasion = p.occasion || null;
   state.drawerOpen = false; state.take = null; state.takes = []; state.failed = [];
+  state.stopped = []; state.batchTakes = []; state.batchPending = false;
   state.screen = "direct";
   state.faces = []; state.preflight = null;
   renderDirect(); runPreflight();
@@ -406,6 +409,7 @@ function renderDirect() {
           ${p.kept_clip ? `<span id="kept-recipe" style="cursor:pointer">HOW THIS WAS MADE</span>
             <span id="download-kept" style="cursor:pointer">DOWNLOAD, LABELED AS AI-MADE</span>
             <span id="discard-kept" style="cursor:pointer">DISCARD THE LIVE IMAGINING</span>` : ""}
+          <span id="stop-developing" style="cursor:pointer" ${showStopLink() ? "" : "hidden"}>STOP DEVELOPING</span>
           <span id="photo-album" style="cursor:pointer">${esc(albumLabel(p))}</span>
           <span id="remove-photo" style="cursor:pointer">REMOVE FROM THE SHOEBOX</span>
         </div>
@@ -494,6 +498,7 @@ function renderDirect() {
   $("#imagine").addEventListener("click", imagine);
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#photo-album").addEventListener("click", chooseAlbum);
+  $("#stop-developing").addEventListener("click", stopDeveloping);
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#download-kept")?.addEventListener("click", () => downloadLabeled(state.photo.kept_clip));
@@ -631,6 +636,7 @@ async function imagine(skipPreflight) {
 }
 function startBatch(res, eta) {
   state.batch = res.batch_id; state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
+  state.stopped = []; state.batchTakes = []; state.batchPending = true;
   state.developing = true; state.stage = 0; state.drawerOpen = false;
   state.progress = {n: res.clip_ids.length, done: 0, current: null, eta};
   renderDrawer(); renderDeveloping();
@@ -739,17 +745,21 @@ async function pollBatch() {
   if (state.batch !== id || state.polledDone === id) return;  // stale or already handled
   const done = b.takes.filter(t => t.status === "done");
   const pending = b.takes.filter(t => PENDING.includes(t.status));
+  state.batchTakes = b.takes; state.batchPending = pending.length > 0;
   state.progress = summarize(b);
   state.stage = stageFor(state.progress);
   if (state.developing) renderDeveloping();
+  syncStopLink();
   if (!pending.length) {
     clearInterval(pollTimer);
     state.polledDone = id;
     state.takes = done;
     state.failed = b.takes.filter(t => t.status === "failed");
+    state.stopped = b.takes.filter(t => t.status === "cancelled");
     if (state.developing) { state.developing = false; renderDeveloping(); }
     if (!done.length) {
       refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
+      if (!state.failed.length) return showToast("Stopped. Nothing was kept.");
       const many = state.failed.length > 1;
       const again = await quietModal(`
         <div class="modal-title">${many ? "None of the takes developed." : "The take didn't develop."}</div>
@@ -765,6 +775,31 @@ async function pollBatch() {
     else { refreshPhotos().then(renderAlbum); }
   }
 }
+// Stopping (spec 2026-12-21_0010): a queued take is cancelled at once, the one being made
+// stops at its next progress report. Takes already made stay for the drawer.
+function showStopLink() {
+  return state.batchPending && !state.developing && !state.batchTakes.some(t => t.stopping);
+}
+function syncStopLink() {
+  const el = $("#stop-developing");
+  if (el) el.hidden = !showStopLink();
+}
+async function stopDeveloping() {
+  const id = state.batch;
+  if (!id) return;
+  const cloud = state.batchTakes.some(t => PENDING.includes(t.status) && t.settings?.backend === "fal");
+  const ok = await quietModal(`
+    <div class="modal-title">Stop developing?</div>
+    <div style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">Takes already made are kept. The photo stays.${cloud ? " A Restore take already sent to the cloud finishes there, so its cost is spent; it's thrown away when it comes back." : ""}</div>
+    <div style="display:flex;gap:12px">
+      <button class="keep-btn ready" data-val="stop">Stop</button>
+      <button class="secondary" data-val="">Keep developing</button>
+    </div>`);
+  if (ok !== "stop" || state.batch !== id) return;
+  try { await api(`/api/batches/${id}/cancel`, {method: "POST"}); }
+  catch (err) { return showToast("Could not stop: " + err.message); }
+  pollBatch();
+}
 function renderDeveloping() {
   $("#dev")?.remove();
   if (!state.developing) return;
@@ -775,8 +810,9 @@ function renderDeveloping() {
   const frac = Math.min(1, (pr.done + within) / Math.max(pr.n, 1));
   const detail = [
     pr.current != null && pr.current >= 0 ? `TAKE ${pr.current + 1} OF ${pr.n}` : "",
-    pr.take ? STATE_LABEL[pr.take.status] + (pr.take.status === "generating" && pr.take.progress ? ` ${Math.round(pr.take.progress * 100)}%` : "") : "STARTING",
-    fmtEta(pr.eta),
+    pr.take?.stopping ? "STOPPING…"
+      : pr.take ? STATE_LABEL[pr.take.status] + (pr.take.status === "generating" && pr.take.progress ? ` ${Math.round(pr.take.progress * 100)}%` : "") : "STARTING",
+    fmtEta(pr.take?.stopping ? null : pr.eta),
   ].filter(Boolean).join(" · ");
   document.body.insertAdjacentHTML("beforeend", `
     <div class="dev-scrim" id="dev">
@@ -785,8 +821,12 @@ function renderDeveloping() {
       <div class="dev-bar"><div style="width:${Math.max(frac, .04) * 100}%"></div></div>
       <div class="dev-stage"><span class="dot">●</span>&nbsp; ${esc(STAGES[state.stage])}</div>
       <div class="dev-detail">${esc(detail)}</div>
-      <div class="dev-close" id="dev-close">CLOSE — IT KEEPS DEVELOPING</div>
+      <div style="display:flex;gap:28px">
+        <div class="dev-close" id="dev-close">CLOSE — IT KEEPS DEVELOPING</div>
+        ${pr.take?.stopping ? "" : `<div class="dev-close" id="dev-stop">STOP DEVELOPING</div>`}
+      </div>
     </div>`);
+  $("#dev-stop")?.addEventListener("click", stopDeveloping);
   $("#dev-close").addEventListener("click", async () => {
     state.developing = false; $("#dev")?.remove();
     if (state.screen === "direct") {
@@ -808,6 +848,7 @@ function renderDrawer() {
         <span class="mono" style="font-size:var(--type-11);color:var(--muted);cursor:pointer" id="close-drawer">CLOSE</span>
       </div>
       ${state.failed.length ? `<div class="take-failed"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
+      ${state.stopped.length ? `<div class="take-failed">${state.stopped.length === 1 ? "One take was" : state.stopped.length + " takes were"} stopped.</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
