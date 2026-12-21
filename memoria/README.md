@@ -24,6 +24,15 @@ export FAL_MODEL=fal-ai/wan-i2v    # or a Kling/Veo image-to-video endpoint
 ```
 Then pick "Cloud (fal.ai)" in the animate dialog.
 
+## Backing up
+
+Click **BACK UP THE SHOEBOX** in the album's tab row. The browser saves one zip holding a
+snapshot of the database and every original photo and clip; the archive is checked before it
+is sent. For a scheduled backup, run `python scripts/backup.py --out /path/to/backups`.
+
+To restore, stop the server, unzip the archive into an empty folder, and start the server
+with `MEMORIA_DATA` pointing at it (`RESTORE.txt` in the archive says the same).
+
 ## Tuning for 8 GB
 
 - Env vars: `NUM_FRAMES` (default 121 ≈ 5 s), `NUM_STEPS` (default 30 — drop to 8 if you switch `LTX_MODEL` to a distilled checkpoint).
@@ -37,10 +46,12 @@ backend/generation/video.py  LTX-Video local + fal.ai cloud backends
 backend/generation/voice.py  Phase 2: Chatterbox voice cloning (stub)
 backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
+backend/backup.py            one-click backup archive (database snapshot + media)
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
 frontend/tokens.css          design tokens from the Reverie handoff (the only source)
 tests/                       pytest suite: pip install -r requirements-dev.txt && python -m pytest
+scripts/backup.py            the same backup from the command line
 scripts/visual_compare.py    screenshots vs the Reverie prototype -> design_checks/<date>/
 data/                        originals, clips, database (created at runtime)
 ```

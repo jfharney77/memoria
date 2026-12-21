@@ -49,7 +49,7 @@ Removing a photo takes two steps. `DELETE /api/photos/{id}` removes the derivati
 Design constraints to preserve (from SPEC.md):
 - 8 GB VRAM is the binding constraint for local generation: bfloat16 + `enable_model_cpu_offload()` + VAE tiling, 704×480 (or 480×704 portrait), keep total pixels modest.
 - A photo without a clip is just a photo — the album must degrade gracefully.
-- Metadata in SQLite, files on disk; backup = copy the `data/` folder.
+- Metadata in SQLite, files on disk. Backup is `GET /api/backup` (the album's BACK UP THE SHOEBOX tab) or `scripts/backup.py --out DIR`, both through `backend/backup.py`: a SQLite backup-API snapshot of the database (never a raw copy of the live file) plus `originals/`, `clips/` and `photos/`, stored uncompressed, CRC-checked before it is handed out, unzipping into a working `MEMORIA_DATA`. Takes still being made are left out. `data/backups/` is scratch space and is never itself backed up.
 
 ## Ethics note (from SPEC.md)
 

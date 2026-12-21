@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -24,6 +25,7 @@ DATA = Path(os.getenv("MEMORIA_DATA") or ROOT / "data")
 PHOTOS_DIR = DATA / "photos"        # legacy uploads (pre content-addressing); read only
 ORIGINALS_DIR = DATA / "originals"  # immutable, content-addressed uploads
 CLIPS_DIR = DATA / "clips"          # the outputs tree: every take and era re-encode
+BACKUPS_DIR = DATA / "backups"      # where a backup archive is built before it's sent; never backed up
 DB_PATH = DATA / "memoria.db"
 for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR):
     d.mkdir(parents=True, exist_ok=True)
@@ -742,6 +744,34 @@ def purge_originals(req: PurgeRequest):
                 originals.delete_original(r["original"])
                 deleted_files += 1
     return {"ok": True, "photos_lost": len(ids), "files_deleted": deleted_files}
+
+
+# ---------------------------------------------------------------- backup
+
+
+@app.get("/api/backup")
+def download_backup():
+    """The whole shoebox as one zip: a database snapshot plus every original and clip.
+    Built in data/backups/, sent as a download, then deleted from the server."""
+    from backend import backup
+
+    with db() as conn:
+        busy = [r["filename"] or f"{r['id']}.mp4" for r in conn.execute(
+            f"SELECT id, filename FROM clips WHERE status IN ({','.join('?' * len(ACTIVE))})",
+            ACTIVE)]
+    name = backup.backup_name()
+    dest = BACKUPS_DIR / name
+    try:
+        manifest = backup.write_backup(DATA, DB_PATH, dest, skip=busy)
+    except Exception as exc:
+        raise HTTPException(500, "The backup couldn't be made, so nothing was saved. "
+                                 f"Check there is free disk space, then try again. ({exc})") from exc
+    return FileResponse(
+        dest, media_type="application/zip", filename=name,
+        headers={"X-Memoria-Photos": str(manifest["photos"]),
+                 "X-Memoria-Skipped": str(len(manifest["skipped"]))},
+        background=BackgroundTask(dest.unlink, missing_ok=True),
+    )
 
 
 # ------------------------------------------------------------- media + UI
