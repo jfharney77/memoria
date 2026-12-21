@@ -33,6 +33,12 @@ is sent. For a scheduled backup, run `python scripts/backup.py --out /path/to/ba
 To restore, stop the server, unzip the archive into an empty folder, and start the server
 with `MEMORIA_DATA` pointing at it (`RESTORE.txt` in the archive says the same).
 
+## Sharing a clip
+
+Open a live print and choose **DOWNLOAD, LABELED AS AI-MADE**. The copy says it was
+imagined by AI in its metadata and, unless you choose "label in the file only", in a small
+AI-IMAGINED mark in the corner. The kept clip in the album is not changed.
+
 ## Tuning for 8 GB
 
 - Env vars: `NUM_FRAMES` (default 121 ≈ 5 s), `NUM_STEPS` (default 30 — drop to 8 if you switch `LTX_MODEL` to a distilled checkpoint).
@@ -47,6 +53,7 @@ backend/generation/voice.py  Phase 2: Chatterbox voice cloning (stub)
 backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
 backend/backup.py            one-click backup archive (database snapshot + media)
+backend/labeling.py          labels a downloaded clip as AI-made
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
 frontend/tokens.css          design tokens from the Reverie handoff (the only source)
