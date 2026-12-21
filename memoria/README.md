@@ -39,6 +39,14 @@ Open a live print and choose **DOWNLOAD, LABELED AS AI-MADE**. The copy says it 
 imagined by AI in its metadata and, unless you choose "label in the file only", in a small
 AI-IMAGINED mark in the corner. The kept clip in the album is not changed.
 
+## Stopping a take
+
+While the takes develop, choose **STOP DEVELOPING** (on the developing screen, or on the
+print's page after closing it). Takes still waiting are dropped at once; the one being made
+stops within a step or two and leaves nothing behind. Takes already made stay in the drawer.
+A Restore take that has already gone to the cloud finishes there, and its result is thrown
+away.
+
 ## Tuning for 8 GB
 
 - Env vars: `NUM_FRAMES` (default 121 ≈ 5 s), `NUM_STEPS` (default 30 — drop to 8 if you switch `LTX_MODEL` to a distilled checkpoint).
@@ -55,6 +63,7 @@ backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_pr
 backend/backup.py            one-click backup archive (database snapshot + media)
 backend/labeling.py          labels a downloaded clip as AI-made
 backend/albums.py            albums: one per photo; removing one never removes a photo
+backend/cancelling.py        stopping a queued or running take
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
 frontend/tokens.css          design tokens from the Reverie handoff (the only source)
