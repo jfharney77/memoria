@@ -34,6 +34,7 @@ Then pick "Cloud (fal.ai)" in the animate dialog.
 ```
 backend/app.py               FastAPI server + job queue + SQLite
 backend/generation/video.py  LTX-Video local + fal.ai cloud backends
+backend/generation/upright.py  a photo's real shape: follows the phone's orientation note
 backend/generation/voice.py  Phase 2: Chatterbox voice cloning (stub)
 backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)

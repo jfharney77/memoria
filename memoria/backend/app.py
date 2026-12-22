@@ -296,10 +296,9 @@ class AnimateRequest(BaseModel):
 
 
 def _image_size(photo_id: str) -> tuple[int, int] | None:
-    from PIL import Image
+    from backend.generation import upright
     try:
-        with Image.open(_photo_path(photo_id)) as im:
-            return im.size
+        return upright.size(_photo_path(photo_id))  # as seen, not as the phone stored it
     except Exception:
         return None
 

@@ -22,8 +22,8 @@ SYSTEM = (
 
 
 def _image_b64(image_path: str, max_side: int = 1024) -> str:
-    from PIL import Image
-    img = Image.open(image_path).convert("RGB")
+    from backend.generation import upright
+    img = upright.load(image_path)
     img.thumbnail((max_side, max_side))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=88)
