@@ -50,7 +50,8 @@ def resolve_settings(image_size: tuple[int, int] | None, backend: str,
                      size: str = "standard", seconds: int = 5) -> dict:
     """The concrete generation settings for one take.
 
-    image_size is the photo's (width, height), used only for orientation.
+    image_size is the photo's (width, height) as seen (upright.size), used only to
+    choose landscape or portrait.
     NUM_FRAMES / NUM_STEPS env vars still override the defaults.
     """
     w, h = SIZES.get(size, SIZES["standard"])
@@ -213,14 +214,24 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
       fal-ai/kling-video/v2/master/image-to-video — great human motion
       fal-ai/veo3/image-to-video — frontier, can include audio
     """
-    import fal_client
+    import tempfile
     import urllib.request
+
+    import fal_client
+
+    from backend.generation import upright
 
     if not os.getenv("FAL_KEY"):
         raise RuntimeError("Set FAL_KEY to use the cloud backend.")
 
     on_stage("generating", None)
-    image_url = fal_client.upload_file(image_path)
+    if upright.needs_turning(image_path):
+        # hosted models may ignore the phone's orientation note, so send it already turned
+        with tempfile.TemporaryDirectory(prefix="memoria-upright-") as tmp:
+            image_url = fal_client.upload_file(
+                str(upright.turned_copy(image_path, os.path.join(tmp, "photo.jpg"))))
+    else:
+        image_url = fal_client.upload_file(image_path)
     handle = fal_client.submit(
         settings.get("model") or os.getenv("FAL_MODEL", "fal-ai/wan-i2v"),
         # seed/negative_prompt are honoured by wan-i2v; endpoints without them ignore or

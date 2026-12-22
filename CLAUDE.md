@@ -39,6 +39,8 @@ Every take stores its recipe: `clips.prompt` (compiled), `final_prompt` (exactly
 
 Generation backends are pluggable behind one function: `backend/generation/video.py` exposes `generate(image_path, prompt, out_path, backend)` and dispatches to local (LTX-Video via diffusers) or fal.ai cloud. New backends follow the same pattern: one private function per backend, selected by the `backend` string / `VIDEO_BACKEND` env var. Heavy pipelines load lazily via `@lru_cache` so the first job pays the model-load cost.
 
+Phone photos are often stored lying on their side with an EXIF orientation note. Read a photo's shape or pixels through `backend/generation/upright.py` (`size`, `load`, `turned_copy`), never a bare `Image.open(...).size`: a take's landscape/portrait choice, the Ollama prompt suggestion and the cloud upload all depend on it.
+
 The frontend is a single dependency-free page, `frontend/index.html` (plus `frontend/tokens.css`), served by FastAPI at `/`. Media files live on disk under `memoria/data/` (created at runtime) and are served via `StaticFiles` mounts:
 - `data/originals/` → `/media/originals`: uploads, **immutable**. Stored content-addressed (`<sha[:2]>/<sha256><ext>`, see `backend/originals.py`), written once and chmod'ed read-only. Never open them for writing. `photos.sha256` and `photos.original` point at them.
 - `data/clips/` → `/media/clips`: the outputs tree for every derivative (takes, era re-encodes). `originals.guard_derivative()` refuses write targets inside the originals store, and `style.apply_era` refuses read-only inputs.
