@@ -56,3 +56,5 @@ Design constraints to preserve (from SPEC.md):
 ## Ethics note (from SPEC.md)
 
 Voice cloning and animating real people is for the user's own memories with consent of those involved; don't build features that clone voices of non-consenting people, and AI-enhanced media should be labeled when shared. The way a clip leaves the app is `GET /api/clips/{id}/download` (`backend/labeling.py`): the AI label is always written into the file's metadata, and by default an AI-IMAGINED mark is burned into the frame too, since sharing sites strip metadata. Don't add a download path that hands out an unlabeled clip.
+
+A directed line (`directions[].line`) is shown as a subtitle. `backend/subtitles.py` turns it into cues timed as fractions of the clip; the clip JSON carries them as `subtitles`, the page draws them over the video, and `labeling.py` draws them into the downloaded copy. The stored clip never contains text, because the album crops it.

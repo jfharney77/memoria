@@ -364,6 +364,12 @@ def _recipe(c) -> dict:
     }
 
 
+def _subtitles(recipe: dict) -> list[dict]:
+    """The lines this take was directed to say, timed as fractions of the clip."""
+    from backend import subtitles
+    return subtitles.cues(recipe["directions"], recipe["prompt"])
+
+
 def _stopping(c) -> bool:
     """A take being made whose stop was requested; it ends as cancelled shortly."""
     return c["status"] in ACTIVE and c["cancel_requested_at"] is not None
@@ -371,6 +377,7 @@ def _stopping(c) -> bool:
 
 def _clip_json(c, conn=None) -> dict:
     import json
+    recipe = _recipe(c)
     return {
         "id": c["id"],
         "status": c["status"],
@@ -385,7 +392,8 @@ def _clip_json(c, conn=None) -> dict:
         "occasion": c["occasion"],
         "batch_id": c["batch_id"],
         "kept": bool(c["kept"]),
-        "recipe": _recipe(c),
+        "subtitles": _subtitles(recipe),
+        "recipe": recipe,
     }
 
 
@@ -623,11 +631,12 @@ def preflight_check(req: PreflightRequest):
 def download_labeled(clip_id: str, mark: str = "visible"):
     """A copy of a finished take, labeled as AI-made (SPEC.md ethics note). The label is
     always in the file's metadata; mark=visible (the default) also burns it into the frame,
-    because sharing sites often strip metadata. Never falls back to the unlabeled file."""
+    because sharing sites often strip metadata. A directed line is drawn in as a subtitle
+    either way, since a downloaded file has no page to show it. Never falls back to the unlabeled file."""
     import json
     import shutil
     import tempfile
-    from backend import labeling
+    from backend import labeling, subtitles
 
     if mark not in ("visible", "file"):
         raise HTTPException(400, "mark must be 'visible' or 'file'.")
@@ -646,7 +655,11 @@ def download_labeled(clip_id: str, mark: str = "visible"):
     tmp = Path(tempfile.mkdtemp(prefix="label-", dir=EXPORTS_DIR))
     dest = originals.guard_derivative(tmp / "labeled.mp4")
     try:
-        labeling.label_clip(CLIPS_DIR / c["filename"], dest, info, visible=(mark == "visible"))
+        labeling.label_clip(CLIPS_DIR / c["filename"], dest, info, visible=(mark == "visible"),
+                            cues=_subtitles(_recipe(c)))
+    except subtitles.SubtitleError as exc:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(500, str(exc)) from exc
     except Exception as exc:
         shutil.rmtree(tmp, ignore_errors=True)
         raise HTTPException(500, "The labeled copy couldn't be made, so nothing was downloaded. "

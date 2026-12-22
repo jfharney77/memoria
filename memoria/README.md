@@ -39,6 +39,13 @@ Open a live print and choose **DOWNLOAD, LABELED AS AI-MADE**. The copy says it 
 imagined by AI in its metadata and, unless you choose "label in the file only", in a small
 AI-IMAGINED mark in the corner. The kept clip in the album is not changed.
 
+## Subtitles
+
+Tap a face and fill in "What do they say?", and that line is shown over the clip while it
+plays, in the takes drawer and on the print. Two people's lines take turns. A downloaded
+copy has the line drawn in. If you tweak a take's prompt and change the line there, it is
+no longer shown.
+
 ## Stopping a take
 
 While the takes develop, choose **STOP DEVELOPING** (on the developing screen, or on the
@@ -62,6 +69,7 @@ backend/generation/audio.py  Phase 3: ambience + ffmpeg muxing
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
 backend/backup.py            one-click backup archive (database snapshot + media)
 backend/labeling.py          labels a downloaded clip as AI-made
+backend/subtitles.py         the line a person says: when it shows, and drawing it into a download
 backend/albums.py            albums: one per photo; removing one never removes a photo
 backend/cancelling.py        stopping a queued or running take
 backend/originals.py         immutable, content-addressed store for uploaded photos

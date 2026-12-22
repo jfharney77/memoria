@@ -50,6 +50,13 @@ button{font-family:var(--font-ui);cursor:pointer}
 .tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;
   background:var(--tape);box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;
   justify-content:center;font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
+/* the line a person says, over a playing clip (the stored clip has no text in it) */
+.subtitle{position:absolute;left:7%;right:7%;bottom:12px;z-index:2;text-align:center;
+  pointer-events:none;font-size:var(--type-13);line-height:1.6;overflow-wrap:anywhere}
+.subtitle span{background:var(--badge-scrim);color:var(--text);padding:2px 7px;border-radius:var(--radius-4);
+  -webkit-box-decoration-break:clone;box-decoration-break:clone}
+.frame .subtitle{opacity:0}
+.frame video.playing~.subtitle{opacity:1}
 .badge{font-family:var(--font-mono);position:absolute;top:8px;left:8px;font-size:var(--type-10);
   letter-spacing:.12em;padding:3px 9px;border-radius:var(--radius-4);background:var(--badge-scrim);color:var(--text);z-index:2}
 .badge.live{color:var(--safelight)}
@@ -244,6 +251,22 @@ function quietModal(html, wide) {
   });
 }
 
+/* ---------- subtitles: the line a person was directed to say ---------- */
+// The server times each line as a fraction of the clip ({text, start, end}).
+function cueAt(cues, frac) {
+  return cues.find(c => frac >= c.start && frac < c.end) || cues[cues.length - 1];
+}
+function subtitleHtml(t) {
+  return t?.subtitles?.length ? `<div class="subtitle"><span>${esc(t.subtitles[0].text)}</span></div>` : "";
+}
+function followSubtitles(vid, t) {
+  const el = $(".subtitle span", vid.parentElement), cues = t?.subtitles || [];
+  if (!el || cues.length < 2) return;  // a single line stays up for the whole clip
+  const sync = () => { el.textContent = cueAt(cues, vid.duration ? vid.currentTime / vid.duration : 0).text; };
+  vid.addEventListener("timeupdate", sync);
+  vid.addEventListener("seeked", sync);
+}
+
 /* ================= The Attic (album) ================= */
 // Tabs: EVERYTHING, then one per album (hand-made), then one per occasion found on a print.
 // A tab's id says what it filters by, so an album and an occasion can share a name.
@@ -294,6 +317,7 @@ function renderAlbum() {
     const el = $(`[data-print="${p.id}"]`);
     el.addEventListener("click", () => openPrint(p));
     const vid = $("video", el);
+    if (vid) followSubtitles(vid, p.kept_clip);
     if (vid && !reducedMotion) {
       el.addEventListener("mouseenter", () => { vid.classList.add("playing"); vid.play().catch(() => {}); });
       el.addEventListener("mouseleave", () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; });
@@ -315,7 +339,7 @@ function printCard(p, i) {
   else if (live) badge = `<span class="badge live"><span class="dot">●</span> LIVE</span>`;
   else if (p.developing) badge = `<span class="badge">DEVELOPING…</span>`;
   const video = live && !p.tender
-    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata"></video>` : "";
+    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata"></video>${subtitleHtml(p.kept_clip)}` : "";
   return `
     <div class="print ${p.tender ? "tender" : ""}" data-print="${esc(p.id)}"
          style="transform:rotate(${rot}deg);margin-top:${mt}px">
@@ -597,7 +621,7 @@ function personCard(idx) {
       <textarea data-dir-field="action" data-person="${idx}"
         placeholder="e.g. looks up and smiles at the camera">${esc(d.action)}</textarea>
       <label class="label" style="margin-top:12px">What do they say? <span style="color:var(--faint)">(optional — spoken in their voice)</span></label>
-      <input type="text" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
+      <input type="text" maxlength="120" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
     </div>`;
 }
 
@@ -688,6 +712,7 @@ function recipeRows(t) {
     ["SETTINGS", st.backend ? shape : "not recorded"],
     ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}` : "none", !!r.era_filter],
     ["OCCASION", r.occasion || "none"],
+    ...(t.subtitles?.length ? [["SUBTITLE", t.subtitles.map(c => c.text).join("\n"), true]] : []),
   ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
 }
 async function showRecipe(t, what) {
@@ -855,6 +880,7 @@ function renderDrawer() {
             <div class="take-frame">
               <span class="take-label">TAKE 0${i + 1}</span>
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata"></video>
+              ${subtitleHtml(t)}
             </div>
             <div class="take-pick" style="display:flex;justify-content:space-between;gap:8px">
               <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</span>
@@ -904,6 +930,7 @@ function renderDrawer() {
   mount.querySelectorAll(".take").forEach(el => {
     el.addEventListener("click", () => { state.take = +el.dataset.take; renderDrawer(); });
     const vid = $("video", el);
+    if (vid) followSubtitles(vid, state.takes[+el.dataset.take]);
     if (vid && !reducedMotion) {
       el.addEventListener("mouseenter", () => vid.play().catch(() => {}));
       el.addEventListener("mouseleave", () => { vid.pause(); vid.currentTime = 0; });
