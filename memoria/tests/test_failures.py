@@ -92,6 +92,8 @@ def test_job_walks_explicit_states(app_module, client, upload, monkeypatch):
         return out_path
 
     monkeypatch.setattr(video, "generate", fake_generate)
+    # other tests' faked takes finish in milliseconds; don't average them into the ETA
+    monkeypatch.setattr(app_module, "_take_seconds", lambda conn, backend: 240.0)
     r = client.post(f"/api/photos/{photo['id']}/animate", json={"engine": "sketch", "takes": 2})
     batch = r.json()
     b = client.get(f"/api/batches/{batch['batch_id']}").json()
