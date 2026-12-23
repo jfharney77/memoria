@@ -782,7 +782,8 @@ def test_run_job_keeps_the_take_when_styling_does_not_take(app_module, client, p
     row = clip_row(app_module, batch["clip_id"])
     assert row["status"] == "done" and clip_file(app_module, batch["clip_id"]).exists()
     # the take's settings say so, so the recipe does not claim a look the clip lacks
-    assert json.loads(row["settings"]) == {**generator.calls[0]["settings"], "era_applied": False}
+    assert json.loads(row["settings"]) == {**generator.calls[0]["settings"], "era_applied": False,
+                                           "era_problem": style.era_problem("90s camcorder") or style.ENCODE_FAILED}
 
 
 def test_run_job_does_not_style_a_failed_take(app_module, client, photo, generator, monkeypatch):

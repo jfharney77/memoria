@@ -108,8 +108,8 @@ def test_unknown_engine_or_backend_is_refused(client, gpu, monkeypatch, body, de
 def test_response_shape(client, gpu):
     out = _post(client, engine="sketch")
     assert set(out) == {"ok", "need_gb", "have_gb", "message", "takes", "settings", "eta_seconds",
-                        "eta_basis", "eta_load_seconds"}
-    assert out["ok"] is True and out["takes"] == 1
+                        "eta_basis", "eta_load_seconds", "era_problem"}
+    assert out["ok"] is True and out["takes"] == 1 and out["era_problem"] is None
     # Never zero: other tests' fake takes finish in under a millisecond, but a take still
     # to come always counts for at least MIN_TAKE_SECONDS.
     assert isinstance(out["eta_seconds"], int) and out["eta_seconds"] >= 5

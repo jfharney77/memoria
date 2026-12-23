@@ -12,7 +12,8 @@ What is faked:
 - video.generate: walks the real job stages through on_stage, fills report, writes a
   small valid MP4. video.pipeline_loaded follows it: false until the first local take. Every call is appended to <control>/calls.jsonl so tests can see
   exactly what "the model" received.
-- style.apply_era: logged to <control>/eras.jsonl, no ffmpeg re-encode.
+- style.apply_era: logged to <control>/eras.jsonl, no ffmpeg re-encode. While <control>/noffmpeg
+  exists, ffmpeg is missing: style._ffmpeg_exe() finds none and every era fails.
 - describe.suggest_scene: a fixed sentence, no Ollama.
 - preflight.gpu_memory_gb: 7.5 GB free of 8.0 unless <control>/gpu holds "free,total" or "none".
 - insightface: made unimportable, so face detection never loads or downloads a model.
@@ -170,7 +171,10 @@ def install_fakes(control: Path, sample_mp4: Path, app_module=None):
 
     def fake_apply_era(clip_path, era):
         _append(control / "eras.jsonl", {"clip_path": clip_path, "era": era})
-        return era in style.ERA_FILTERS
+        return era in style.ERA_FILTERS and not (control / "noffmpeg").exists()
+
+    real_ffmpeg_exe = style._ffmpeg_exe
+    style._ffmpeg_exe = lambda: None if (control / "noffmpeg").exists() else real_ffmpeg_exe()
 
     def fake_suggest_scene(image_path, occasion=None, era=None):
         _append(control / "suggest.jsonl", {"image_path": image_path, "occasion": occasion, "era": era})

@@ -892,11 +892,13 @@ def test_recipe_says_when_the_era_look_could_not_be_applied(app_module, client, 
 
     row = clip_row(app_module, cid)
     assert row["status"] == "done" and files_of(app_module, cid) == [f"{cid}.mp4"]
-    assert json.loads(row["settings"]) == {**asked, "era_applied": False}
+    why = style.era_problem("90s camcorder") or style.ENCODE_FAILED  # ffmpeg there: the encode failed
+    assert json.loads(row["settings"]) == {**asked, "era_applied": False, "era_problem": why}
     for shown in (client.get(f"/api/clips/{cid}").json(),
                   client.get(f"/api/batches/{batch['batch_id']}").json()["takes"][0]):
         assert shown["recipe"]["era"] == "90s camcorder" and shown["recipe"]["era_filter"]
         assert shown["recipe"]["era_applied"] is False
+        assert shown["recipe"]["era_problem"] == why
         assert shown["settings"]["era_applied"] is False
 
 
@@ -1039,3 +1041,65 @@ def test_a_stalled_take_can_be_cancelled(app_module, client, active_take):
     r = client.post(f"/api/clips/{cid}/cancel")
     assert r.json() == {"ok": True, "cancelled": [], "stopping": [cid]}
     assert cid in app_module._cancel_requested  # waits for the worker's next report
+
+
+# ------------------------------------------------------------- era_problem: saying why
+
+def test_era_problem_says_why_before_and_after(monkeypatch):
+    assert style.era_problem(None) is None
+    assert style.era_problem("Moon landing 1890") == style.UNKNOWN_ERA[1]
+    assert style.era_problem("Moon landing 1890", ahead=True) == style.UNKNOWN_ERA[0]
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: "/usr/bin/ffmpeg")
+    assert style.era_problem("90s camcorder") is None
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: None)
+    assert style.era_problem("90s camcorder") == style.NO_FFMPEG[1]
+    assert "will come without it" in style.era_problem("90s camcorder", ahead=True)
+    for words in (*style.UNKNOWN_ERA, *style.NO_FFMPEG, style.ENCODE_FAILED):
+        assert "Traceback" not in words and words.endswith(".")
+
+
+def test_a_failed_era_encode_is_logged_with_what_ffmpeg_said(tmp_path, monkeypatch, caplog):
+    import subprocess
+    clip = tmp_path / "take.mp4"
+    clip.write_bytes(b"not really a video")
+
+    def broken(cmd, **kw):
+        raise subprocess.CalledProcessError(1, cmd, stderr=b"Invalid data found when processing input")
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(style.subprocess, "run", broken)
+    with caplog.at_level("WARNING", logger="memoria.style"):
+        assert style.apply_era(str(clip), "90s camcorder") is False
+    assert "Invalid data found" in caplog.text and "90s camcorder" in caplog.text
+    assert clip.read_bytes() == b"not really a video"  # left as it came
+    assert [p.name for p in tmp_path.iterdir()] == ["take.mp4"]  # no temp file left behind
+
+
+def test_a_take_made_without_ffmpeg_says_so_in_its_recipe(app_module, client, animate, generator,
+                                                         monkeypatch):
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: None)  # the real apply_era, with nothing to run
+    batch = animate(era="Faded 80s print")
+    app_module.run_job(batch["clip_id"])
+    take = client.get(f"/api/batches/{batch['batch_id']}").json()["takes"][0]
+    assert take["status"] == "done"
+    assert take["recipe"]["era_applied"] is False
+    assert take["recipe"]["era_problem"] == style.NO_FFMPEG[1]
+
+
+def test_preflight_warns_ahead_when_the_era_look_cant_be_added(app_module, client, monkeypatch):
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: None)
+    out = client.post("/api/preflight", json={"engine": "restore", "era": "90s camcorder"}).json()
+    assert out["era_problem"] == style.NO_FFMPEG[0]
+    monkeypatch.setattr(style, "_ffmpeg_exe", lambda: "/usr/bin/ffmpeg")
+    assert client.post("/api/preflight", json={"engine": "restore", "era": "90s camcorder"}).json()["era_problem"] is None
+    assert client.post("/api/preflight", json={"engine": "restore"}).json()["era_problem"] is None
+
+
+def test_regenerating_a_take_does_not_carry_the_old_era_problem(app_module, client, animate, generator,
+                                                               monkeypatch):
+    monkeypatch.setattr(style, "apply_era", lambda path, era: False)
+    batch = animate(era="90s camcorder")
+    app_module.run_job(batch["clip_id"])
+    again = client.post(f"/api/clips/{batch['clip_id']}/regenerate", json={}).json()
+    new_id = again.get("clip_id") or again["clip_ids"][0]
+    settings = json.loads(clip_row(app_module, new_id)["settings"])
+    assert "era_applied" not in settings and "era_problem" not in settings

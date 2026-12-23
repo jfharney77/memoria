@@ -1713,6 +1713,40 @@ def test_a_missing_thumbnail_falls_back_to_the_photo_itself(rv):
     page.wait_for_function("i => i.complete && i.naturalWidth === 800", arg=img.element_handle())
 
 
+NO_FFMPEG_AHEAD = ("The era's look is added by ffmpeg, which isn't on this computer, so the takes "
+                   "will come without it. Install ffmpeg to have the look.")
+NO_FFMPEG_AFTER = ("The era's look is added by ffmpeg, which isn't on this computer, so the take was "
+                   "kept as it came. Install ffmpeg, then make the take again.")
+
+
+def test_an_era_look_that_cant_be_added_is_warned_of_before_and_after(rv):
+    page, server = rv.page, rv.server
+    (server.control / "noffmpeg").touch()
+    pid = rv.upload("the porch")
+    rv.open(pid)
+    pre = page.locator("#preflight")
+    expect(pre).to_contain_text(NO_FFMPEG_AHEAD)
+    expect(pre).to_have_class(re.compile(r"\bwarn\b"))
+    expect(page.locator("#imagine")).to_be_enabled()  # a warning, not a stop: the takes still develop
+    page.locator('[data-takes="2"]').click()
+    expect(pre).to_contain_text(NO_FFMPEG_AHEAD)
+    rv.imagine()
+    rv.wait_takes(2)
+    banner = rv.page.locator(".drawer .take-failed", has_text="look couldn't be added")
+    expect(banner).to_have_text("The 90s camcorder look couldn't be added to these takes. " + NO_FFMPEG_AFTER)
+    expect(banner).to_have_attribute("role", "status")
+    rv.page.locator('[data-recipe="0"]').click()
+    expect(rv.modal).to_contain_text(NO_FFMPEG_AFTER)
+    page.keyboard.press("Escape")
+    # with ffmpeg back, nothing is said
+    (server.control / "noffmpeg").unlink()
+    rv.page.locator("#reroll").click()
+    rv.page.locator(".drawer").wait_for()
+    expect(rv.takes).to_have_count(2)
+    expect(rv.page.locator(".drawer .take-failed", has_text="look couldn't be added")).to_have_count(0)
+    expect(pre).not_to_contain_text("ffmpeg")
+
+
 def test_a_photo_with_a_view_copy_is_shown_from_it_and_the_picker_takes_heic(rv):
     """A HEIC original can't be shown by Chrome, so the page uses the API's `view` for it."""
     page = rv.page

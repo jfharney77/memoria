@@ -507,7 +507,9 @@ def run_job(clip_id: str):
             from backend.generation import style
             set_stage("encoding")
             if style.apply_era(str(part), row["era"]) is False and settings is not None:
-                settings = {**settings, "era_applied": False}  # the recipe must not claim it
+                # the recipe must not claim it, and says why in words
+                settings = {**settings, "era_applied": False,
+                            "era_problem": style.era_problem(row["era"]) or style.ENCODE_FAILED}
         # The sounds of the day (ambience, spoken lines). Off unless a backend is set up, and
         # never fatal: a take that can't get sound stays a silent take.
         from backend.generation import sound
@@ -1098,6 +1100,7 @@ def _recipe(c) -> dict:
         "era_filter": style.ERA_FILTERS.get(c["era"]) if c["era"] else None,
         # False when the era's look could not be applied to this take (ffmpeg missing or failed)
         "era_applied": (settings or {}).get("era_applied", True) if c["era"] else None,
+        "era_problem": (settings or {}).get("era_problem") if c["era"] else None,
         # what was asked for, when the take was made lighter after running out of memory
         "stepped_down_from": (settings or {}).get("stepped_down_from"),
         # what sound the take carries, when a sound backend is set up
@@ -1475,7 +1478,8 @@ def regenerate_clip(clip_id: str, req: RegenerateRequest):
     backend = _resolve_backend((recipe["settings"] or {}).get("backend") or c["backend"])
     settings = recipe["settings"] or _batch_settings(c["photo_id"], backend, "standard", 5)
     # notes about how the source take turned out are not part of the recipe
-    settings = {k: v for k, v in settings.items() if k not in ("era_applied", "stepped_down_from", "sound")}
+    settings = {k: v for k, v in settings.items()
+                if k not in ("era_applied", "era_problem", "stepped_down_from", "sound")}
     return _queue_batch(
         c["photo_id"], backend, takes, settings,
         compiled=final_prompt if tweaked else recipe["compiled_prompt"],
@@ -1576,6 +1580,7 @@ class PreflightRequest(BaseModel):
     size: str = "standard"
     seconds: int = 5
     photo_id: str | None = None
+    era: str | None = None
 
 
 @app.post("/api/preflight")
@@ -1610,7 +1615,9 @@ def preflight_check(req: PreflightRequest):
             observed = r["peak"] if r else None
     result = preflight.check(settings, takes, per_take, observed_peak_gb=observed,
                              total_seconds=total, basis=basis, load_seconds=load)
-    return {**result, "takes": takes, "settings": settings,
+    from backend.generation import style
+    # the takes still develop without the look, so this is said beside the verdict, not in it
+    return {**result, "era_problem": style.era_problem(req.era, ahead=True), "takes": takes, "settings": settings,
             "eta_seconds": round(total), "eta_basis": basis, "eta_load_seconds": round(load)}
 
 

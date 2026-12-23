@@ -484,7 +484,7 @@ function fmtEta(secs, basis, cloud) {
     + (basis === "scaled" ? " — WORKED OUT FROM OTHER SETTINGS" : "");
 }
 function batchBody() {
-  return {engine: state.engine, takes: state.takesN, size: state.size, seconds: state.seconds, photo_id: state.photo?.id};
+  return {engine: state.engine, takes: state.takesN, size: state.size, seconds: state.seconds, photo_id: state.photo?.id, era: state.era};
 }
 async function runPreflight() {
   const seq = ++preflightSeq;
@@ -496,14 +496,15 @@ async function runPreflight() {
   } catch { if (seq === preflightSeq) state.preflight = null; }
   const el = $("#preflight"), f = state.preflight;  // updated in place: it is a live region
   if (!el) return;
-  const text = f ? String(f.message ?? "") : PREFLIGHT_WAIT;
-  el.classList.toggle("warn", !!f && !f.ok);
+  const text = preflightText(f);
+  el.classList.toggle("warn", !!f && (!f.ok || !!f.era_problem));
   if (el.textContent !== text) el.textContent = text;
 }
 const PREFLIGHT_WAIT = "Checking what this computer can manage…";
+const preflightText = f => f ? [f.message, f.era_problem].filter(Boolean).join(" ") : PREFLIGHT_WAIT;
 function preflightHtml() {
   const f = state.preflight;
-  return `<div id="preflight" class="preflight ${f && !f.ok ? "warn" : ""}" role="status" aria-live="polite">${esc(f ? f.message : PREFLIGHT_WAIT)}</div>`;
+  return `<div id="preflight" class="preflight ${f && (!f.ok || f.era_problem) ? "warn" : ""}" role="status" aria-live="polite">${esc(preflightText(f))}</div>`;
 }
 function renderDirect() {
   const p = state.photo, e = era();
@@ -854,7 +855,7 @@ function recipeRows(t) {
     ["SETTINGS", (st.backend ? shape : "not recorded") + (down
       ? `\nmade lighter after the graphics card ran out of memory (asked for ${down.width}×${down.height}, ${down.seconds} s)` : "")],
     ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}${r.era_applied === false
-      ? "\nthe era's look couldn't be added to this take" : ""}` : "none", !!r.era_filter],
+      ? "\n" + (r.era_problem || "the era's look couldn't be added to this take") : ""}` : "none", !!r.era_filter],
     ["OCCASION", r.occasion || "none"],
     ...(r.sound ? [["SOUND", soundNote(r.sound), !!r.sound.ambience_prompt]] : []),
   ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
@@ -1049,6 +1050,14 @@ async function closeDeveloping() {
   }
 }
 function closeDrawer() { state.drawerOpen = false; renderDrawer(); }
+// A take whose era look couldn't be added is shown as it came; say so where the takes are.
+function eraBanner() {
+  const bare = state.takes.filter(t => t.recipe?.era_applied === false);
+  if (!bare.length) return "";
+  const which = bare.length === state.takes.length ? (bare.length === 1 ? "this take" : "these takes")
+    : bare.length === 1 ? "one of these takes" : "some of these takes";
+  return `<div class="take-failed" role="status">The ${esc(bare[0].era || "era")} look couldn't be added to ${which}. ${esc(bare[0].recipe.era_problem || "")}</div>`;
+}
 function renderDrawer(quiet) {
   const mount = $("#drawer-mount"); if (!mount) return;
   const n = state.takes.length;
@@ -1064,6 +1073,7 @@ function renderDrawer(quiet) {
         <button type="button" class="ctl mono" style="font-size:var(--type-11);color:var(--muted)" id="close-drawer" data-k="close-drawer" aria-label="Close the takes">CLOSE</button>
       </div>
       ${state.failed.length ? `<div class="take-failed" role="alert"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
+      ${eraBanner()}
       ${state.takes.some(t => t.recipe?.stepped_down_from) ? `<div class="take-failed">The graphics card ran out of memory, so ${state.takes.every(t => t.recipe?.stepped_down_from) ? "these takes were" : "some takes were"} made shorter or smaller than asked. DETAILS shows what each one used.</div>` : ""}
       <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
         ${state.takes.map((t, i) => `
