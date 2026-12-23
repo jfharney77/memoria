@@ -1786,6 +1786,34 @@ def test_the_album_can_be_sorted_by_the_date_taken_and_remembers_it(rvb):
     assert rv.csp_violations == [] and rv.requests_elsewhere() == []
 
 
+def test_a_caption_can_be_changed_from_the_direct_screen(rvb):
+    rv, page = rvb, rvb.page
+    pid = rv.upload("first try")
+    rv.open(pid)
+    edit = page.get_by_role("button", name="EDIT CAPTION")
+    edit.click()
+    expect(rv.modal.locator(".modal-title")).to_have_text("Change the caption?")
+    field = rv.modal.locator("#modal-input")
+    expect(field).to_have_value("first try")
+    expect(field).to_be_focused()
+    # leaving it changes nothing
+    rv.modal_button("Leave it as it is").click()
+    expect(rv.modal).to_have_count(0)
+    expect(edit).to_be_focused()
+    edit.click()
+    rv.modal.locator("#modal-input").fill('grandma\'s "kitchen" <b>1974</b>')
+    with page.expect_response(lambda r: r.request.method == "PATCH"):
+        page.keyboard.press("Enter")
+    expect(page.locator(".direct-header .hand")).to_have_text('grandma\'s "kitchen" <b>1974</b>')
+    expect(page.locator("#edit-caption")).to_be_focused()
+    assert page.locator(".direct-header b").count() == 0  # shown as text, never as markup
+    rv.back_to_album()
+    expect(rv.print_(pid).locator(".caption")).to_have_text('grandma\'s "kitchen" <b>1974</b>')
+    page.reload()
+    expect(rv.print_(pid).locator(".caption")).to_have_text('grandma\'s "kitchen" <b>1974</b>')
+    assert rv.csp_violations == [] and rv.requests_elsewhere() == []
+
+
 def test_adding_one_photo_that_is_already_there_says_so_and_adds_nothing(rvb):
     rv, page = rvb, rvb.page
     pid = rv.upload("the lake", color=(4, 5, 6))

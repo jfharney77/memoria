@@ -511,7 +511,10 @@ function renderDirect() {
     <header class="direct-header" tabindex="-1" data-k="top">
       <button type="button" class="ctl crumb" id="back" data-k="back" aria-label="Back to the shoebox">← THE SHOEBOX</button>
       <h1 class="hx serif" style="font-size:var(--type-26)">Direct this memory</h1>
-      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">${esc(p.caption)}</div>
+      <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+        <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">${esc(p.caption)}</div>
+        <button type="button" class="ctl mono" style="font-size:var(--type-11);color:var(--muted)" id="edit-caption" data-k="edit-caption">${p.caption ? "EDIT CAPTION" : "ADD A CAPTION"}</button>
+      </div>
     </header>
     <div class="direct-grid">
       <div>
@@ -591,6 +594,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
     if (state.drawerOpen) renderDrawer(true);
   });
   $("#back").addEventListener("click", () => backToAlbum());
+  $("#edit-caption").addEventListener("click", editCaption);
   document.querySelectorAll(".face").forEach(el => el.addEventListener("click", () => tapFace(+el.dataset.idx)));
   document.querySelectorAll("[data-close-person]").forEach(el =>
     el.addEventListener("click", e => { e.stopPropagation();
@@ -1156,6 +1160,28 @@ function addPhotos(files, unusable = []) {
   if (state.adding) return showToast("Still adding the last photos. Give it a moment.");
   if (files.length === 1 && !unusable.length) return addOne(files[0]);
   if (files.length || unusable.length) return addMany(files, unusable);
+}
+async function editCaption() {
+  const p = state.photo;
+  const caption = await quietModal(`
+    <h2 class="hx modal-title">${p.caption ? "Change the caption?" : "A caption for this one?"}</h2>
+    <input type="text" id="modal-input" maxlength="300" value="${esc(p.caption || "")}" placeholder="e.g. the year of the train set" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button type="button" class="keep-btn ready" data-val="__input__">Save the caption</button>
+      <button type="button" class="secondary" data-val="__cancel__">Leave it as it is</button>
+    </div>`, false, {back: "edit-caption"});
+  if (caption === null || state.photo !== p) return;
+  let res;
+  try {
+    res = await api(`/api/photos/${p.id}`, {method: "PATCH", headers: {"Content-Type": "application/json"},
+                                           body: JSON.stringify({caption})});
+  } catch (err) {
+    return showToast(err instanceof TypeError ? `The caption wasn't saved. ${CANT_REACH}` : err.message);
+  }
+  p.caption = res.caption;
+  const listed = state.photos.find(x => x.id === p.id);
+  if (listed) listed.caption = res.caption;
+  if (state.screen === "direct" && state.photo === p) renderDirect();
 }
 async function addOne(file) {
   const caption = await quietModal(`

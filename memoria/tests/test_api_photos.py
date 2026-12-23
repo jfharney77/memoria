@@ -1047,3 +1047,37 @@ def test_album_order_must_be_one_it_knows(client):
     r = client.get("/api/photos?order=caption; DROP TABLE photos")
     assert r.status_code == 400
     assert r.json()["detail"] == "The album can be ordered by the date added or the date taken."
+
+
+# ----------------------------------------------- PATCH /api/photos/{id}
+
+def test_a_caption_can_be_changed_after_upload_and_the_original_is_untouched(app_module, client):
+    data = unique_jpeg()
+    photo = new_photo(client, data, caption="first try")
+    path = original_path(app_module, photo["id"])
+    r = client.patch(f"/api/photos/{photo['id']}", json={"caption": "  grandma's kitchen, 1974  "})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"id": photo["id"], "caption": "grandma's kitchen, 1974"}
+    assert listed(client, photo["id"])["caption"] == "grandma's kitchen, 1974"
+    assert path.read_bytes() == data and path.stat().st_mode & 0o222 == 0
+    assert client.patch(f"/api/photos/{photo['id']}", json={"caption": ""}).json()["caption"] == ""
+    assert listed(client, photo["id"])["caption"] == ""
+
+
+def test_a_caption_edit_is_checked_like_an_upload(app_module, client):
+    photo = new_photo(client, caption="kept")
+    r = client.patch(f"/api/photos/{photo['id']}", json={"caption": "x" * (app_module.MAX_CAPTION + 1)})
+    assert r.status_code == 400 and "too long" in r.json()["detail"]
+    assert client.patch(f"/api/photos/{photo['id']}", json={}).status_code == 422
+    assert client.patch("/api/photos/nope", json={"caption": "a"}).status_code == 404
+    client.delete(f"/api/photos/{photo['id']}")  # a set-aside photo can't be edited
+    assert client.patch(f"/api/photos/{photo['id']}", json={"caption": "a"}).status_code == 404
+    assert photo_row(app_module, photo["id"])["caption"] == "kept"
+
+
+def test_a_caption_edit_from_another_site_is_refused(app_module, client):
+    photo = new_photo(client, caption="kept")
+    r = client.patch(f"/api/photos/{photo['id']}", json={"caption": "hijacked"},
+                     headers={"Origin": "http://evil.example"})
+    assert r.status_code == 403
+    assert photo_row(app_module, photo["id"])["caption"] == "kept"

@@ -1245,6 +1245,24 @@ async def upload_photo(file: UploadFile = File(...), caption: str = "", again: b
     return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"], "duplicate": False}
 
 
+class PhotoEdit(BaseModel):
+    caption: str
+
+
+@app.patch("/api/photos/{photo_id}")
+def edit_photo(photo_id: str, req: PhotoEdit):
+    """Change a photo's caption after it was added. Only the album's record changes: the
+    original file is never touched, and a take already made keeps its recipe."""
+    caption = req.caption.strip()
+    _check_caption(caption)
+    with db() as conn:
+        done = conn.execute("UPDATE photos SET caption=? WHERE id=? AND removed_at IS NULL",
+                            (caption, photo_id)).rowcount
+    if not done:
+        raise HTTPException(404, "photo not found")
+    return {"id": photo_id, "caption": caption}
+
+
 @app.post("/api/photos/bulk")
 async def upload_photos(request: Request):
     """Add several photos at once: multipart field `files` (repeated), optional `caption`
