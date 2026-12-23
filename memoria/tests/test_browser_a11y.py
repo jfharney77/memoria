@@ -127,6 +127,10 @@ def test_main_flow_with_the_keyboard_only(rv):
     expect(rv.modal).to_have_count(0)
     expect_focus(page, "add-photo")               # back on what opened the dialog, after the re-render
 
+    # the album's order is the next stop, a toggle that says whether it is on
+    page.keyboard.press("Tab")
+    expect_focus(page, "by-taken")
+    expect(page.locator("#by-taken")).to_have_attribute("aria-pressed", "false")
     # the print is one control, named from its caption and date
     page.keyboard.press("Tab")
     expect_focus(page, f"print:{pid}")
@@ -726,6 +730,8 @@ def test_adding_several_photos_with_the_keyboard_only(rv):
     assert not page.evaluate("document.querySelector('#app').inert")
     expect(rv.prints).to_have_count(2)
     expect(rv.prints.locator(".caption")).to_have_text(["the old house", "the old house"])
+    page.keyboard.press("Tab")
+    expect_focus(page, "by-taken")
     page.keyboard.press("Tab")
     assert focus_key(page).startswith("print:")
 

@@ -1022,3 +1022,28 @@ def test_suggest_does_not_touch_the_original(app_module, client, monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(ConnectionRefusedError("no ollama")))
     assert client.post(f"/api/photos/{photo['id']}/suggest", json={}).status_code == 503
     assert (sha256_file(path), path.stat().st_mtime_ns) == before
+
+
+# ------------------------------------------------- GET /api/photos?order=
+
+def test_album_orders_by_date_taken_oldest_first_with_undated_photos_last(app_module, client):
+    a, b, c, d = (new_photo(client) for _ in range(4))
+    with app_module.db() as conn:
+        added = conn.execute("SELECT MAX(created_at) FROM photos").fetchone()[0] + 10
+        for n, (photo, taken) in enumerate(((a, 2_000_000.0), (b, None), (c, 1_000_000.0), (d, None))):
+            conn.execute("UPDATE photos SET taken_at=?, created_at=? WHERE id=?",
+                         (taken, added + n, photo["id"]))  # added a, b, c, d in that order
+    mine = {a["id"], b["id"], c["id"], d["id"]}
+
+    def ids(url):
+        return [p["id"] for p in client.get(url).json() if p["id"] in mine]
+
+    assert ids("/api/photos") == [d["id"], c["id"], b["id"], a["id"]]  # newest added first
+    assert ids("/api/photos?order=added") == ids("/api/photos")
+    assert ids("/api/photos?order=taken") == [c["id"], a["id"], d["id"], b["id"]]
+
+
+def test_album_order_must_be_one_it_knows(client):
+    r = client.get("/api/photos?order=caption; DROP TABLE photos")
+    assert r.status_code == 400
+    assert r.json()["detail"] == "The album can be ordered by the date added or the date taken."

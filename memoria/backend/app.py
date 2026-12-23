@@ -1087,11 +1087,22 @@ def _clip_json(c, conn=None) -> dict:
     }
 
 
+ALBUM_ORDERS = {
+    # newest added first: the album's own order
+    "added": "created_at DESC",
+    # oldest taken first, the way the years went by; photos whose camera gave no date
+    # follow, newest added first
+    "taken": "taken_at IS NULL, taken_at ASC, created_at DESC",
+}
+
+
 @app.get("/api/photos")
-def list_photos():
+def list_photos(order: str = "added"):
+    if order not in ALBUM_ORDERS:
+        raise HTTPException(400, "The album can be ordered by the date added or the date taken.")
     with db() as conn:
         photos = conn.execute(
-            "SELECT * FROM photos WHERE removed_at IS NULL ORDER BY created_at DESC"
+            f"SELECT * FROM photos WHERE removed_at IS NULL ORDER BY {ALBUM_ORDERS[order]}, id"
         ).fetchall()
         out = []
         deadline = time.monotonic() + THUMB_BUDGET_SECONDS

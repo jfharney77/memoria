@@ -523,7 +523,7 @@ def test_empty_album_then_upload_adds_a_print(rv):
     page, server = rv.page, rv.server
     expect(page.locator(".wordmark")).to_have_text("Reverie.")
     expect(page.locator(".empty")).to_have_text("The tray is empty. Add a photo and watch the memory develop.")
-    expect(page.locator(".tab")).to_have_text(["EVERYTHING", "+ ADD A PHOTO"])
+    expect(page.locator(".tab")).to_have_text(["EVERYTHING", "+ ADD A PHOTO", "SORT BY DATE TAKEN"])
     expect(rv.prints).to_have_count(0)
     # the page asked this server for everything, its fonts included, and no one else for anything
     assert not rv.blocked and not rv.requests_elsewhere()
@@ -1744,6 +1744,46 @@ def rvb(rv) -> Reverie:
                if r.url.endswith("/api/photos/bulk") else None)
     rv.watch_toasts()
     return rv
+
+
+def dated_jpeg(color, when: str | None) -> bytes:
+    """A JPEG whose camera says it was taken `when` (EXIF "YYYY:MM:DD HH:MM:SS"), or no date."""
+    from PIL import Image
+    buf, im = io.BytesIO(), Image.new("RGB", (64, 48), color)
+    exif = im.getexif()
+    if when:
+        exif.get_ifd(0x8769)[0x9003] = when
+    im.save(buf, format="JPEG", exif=exif)
+    return buf.getvalue()
+
+
+def test_the_album_can_be_sorted_by_the_date_taken_and_remembers_it(rvb):
+    rv, page = rvb, rvb.page
+    with page.expect_response(lambda r: r.url.endswith("/api/photos/bulk")):
+        rv.choose_files([("1999.jpg", dated_jpeg((1, 1, 1), "1999:07:04 12:00:00")),
+                         ("undated.jpg", dated_jpeg((2, 2, 2), None)),
+                         ("1972.jpg", dated_jpeg((3, 3, 3), "1972:12:25 09:30:00"))])
+        rv.modal_button("Add to the shoebox").click()
+    expect(rv.prints).to_have_count(3)
+    added = [p["id"] for p in rv.api("/api/photos")]  # newest added first: 1972, undated, 1999
+    order = lambda: [el.get_attribute("data-print") for el in rv.prints.all()]
+    assert order() == added
+    sort = page.get_by_role("button", name="SORT BY DATE TAKEN")
+    expect(sort).to_have_attribute("aria-pressed", "false")
+    with page.expect_response(lambda r: r.url.endswith("/api/photos?order=taken")):
+        sort.click()
+    expect(sort).to_have_attribute("aria-pressed", "true")
+    expect(sort).to_be_focused()
+    taken = [added[0], added[2], added[1]]  # 1972, 1999, then the undated one
+    expect(rv.prints.first).to_have_attribute("data-print", taken[0])
+    assert order() == taken
+    page.reload()
+    rv.prints.first.wait_for()
+    expect(page.get_by_role("button", name="SORT BY DATE TAKEN")).to_have_attribute("aria-pressed", "true")
+    assert order() == taken
+    page.get_by_role("button", name="SORT BY DATE TAKEN").click()
+    expect(rv.prints.first).to_have_attribute("data-print", added[0])
+    assert rv.csp_violations == [] and rv.requests_elsewhere() == []
 
 
 def test_adding_one_photo_that_is_already_there_says_so_and_adds_nothing(rvb):
