@@ -26,14 +26,16 @@ def unique_jpeg(size=(64, 48)) -> bytes:
     return buf.getvalue()
 
 
-def post_photo(client, data=None, name="p.jpg", caption=None):
+def post_photo(client, data=None, name="p.jpg", caption=None, again=False):
     params = {} if caption is None else {"caption": caption}
+    if again:
+        params["again"] = "1"
     return client.post("/api/photos", params=params,
                        files={"file": (name, unique_jpeg() if data is None else data, "image/jpeg")})
 
 
-def new_photo(client, data=None, name="p.jpg", caption=None) -> dict:
-    r = post_photo(client, data, name, caption)
+def new_photo(client, data=None, name="p.jpg", caption=None, again=False) -> dict:
+    r = post_photo(client, data, name, caption, again)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -111,7 +113,7 @@ def test_upload_accepts_photo_extensions(app_module, client, name, stored_ext):
     r = post_photo(client, data, name)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"id", "url", "sha256"}
+    assert set(body) == {"id", "url", "sha256", "duplicate"} and body["duplicate"] is False
     row = photo_row(app_module, body["id"])
     assert row["original"].endswith(stored_ext)
     assert body["url"] == f"/media/originals/{row['original']}"
@@ -182,10 +184,33 @@ def test_caption_is_stored_as_given(app_module, client, caption):
     assert listed(client, photo["id"])["caption"] == caption
 
 
-def test_identical_bytes_twice_make_two_photos_sharing_one_original(app_module, client):
+def test_the_same_photo_twice_is_not_stored_twice(app_module, client):
+    data = unique_jpeg()
+    a = new_photo(client, data, "first.jpg", caption="first")
+    with app_module.db() as conn:
+        before = conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
+    b = new_photo(client, data, "renamed.png", caption="second")
+    assert b == {"id": a["id"], "url": a["url"], "sha256": a["sha256"], "duplicate": True,
+                 "caption": "first"}
+    with app_module.db() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0] == before
+    assert photo_row(app_module, a["id"])["caption"] == "first"  # the first one is left as it was
+    assert len(list(app_module.ORIGINALS_DIR.rglob(f"{a['sha256']}*"))) == 1
+
+
+def test_a_set_aside_photo_added_again_comes_back_as_a_new_print(app_module, client):
+    data = unique_jpeg()
+    a = new_photo(client, data)
+    client.delete(f"/api/photos/{a['id']}")
+    b = new_photo(client, data)
+    assert b["duplicate"] is False and b["id"] != a["id"]
+    assert listed(client, b["id"]) and not listed(client, a["id"])
+
+
+def test_identical_bytes_again_on_purpose_make_two_photos_sharing_one_original(app_module, client):
     data = unique_jpeg()
     a = new_photo(client, data, caption="first")
-    b = new_photo(client, data, caption="second")
+    b = new_photo(client, data, caption="second", again=True)
     assert a["id"] != b["id"]
     assert a["sha256"] == b["sha256"] and a["url"] == b["url"]
     ra, rb = photo_row(app_module, a["id"]), photo_row(app_module, b["id"])
@@ -201,7 +226,7 @@ def test_identical_bytes_twice_make_two_photos_sharing_one_original(app_module, 
 def test_same_bytes_under_another_extension_is_a_separate_original(app_module, client):
     data = unique_jpeg()
     a = new_photo(client, data, "p.jpg")
-    b = new_photo(client, data, "p.jpeg")
+    b = new_photo(client, data, "p.jpeg", again=True)
     assert a["sha256"] == b["sha256"] and a["url"] != b["url"]
     assert original_path(app_module, a["id"]).read_bytes() == original_path(app_module, b["id"]).read_bytes()
 
@@ -693,7 +718,7 @@ def test_purged_photo_cannot_be_restored_or_purged_again(client):
 
 def test_shared_original_survives_until_the_last_photo_is_purged(app_module, client):
     data = unique_jpeg()
-    a, b = new_photo(client, data), new_photo(client, data)
+    a, b = new_photo(client, data), new_photo(client, data, again=True)
     shared = original_path(app_module, a["id"])
     client.delete(f"/api/photos/{a['id']}")
     client.delete(f"/api/photos/{b['id']}")
@@ -712,7 +737,7 @@ def test_shared_original_survives_until_the_last_photo_is_purged(app_module, cli
 
 def test_shared_original_purged_together_is_one_file(app_module, client):
     data = unique_jpeg()
-    a, b = new_photo(client, data), new_photo(client, data)
+    a, b = new_photo(client, data), new_photo(client, data, again=True)
     shared = original_path(app_module, a["id"])
     client.delete(f"/api/photos/{a['id']}")
     client.delete(f"/api/photos/{b['id']}")
@@ -726,7 +751,7 @@ def test_shared_original_purged_together_is_one_file(app_module, client):
 
 def test_shared_original_restored_sibling_keeps_working_after_purge(app_module, client):
     data = unique_jpeg()
-    a, b = new_photo(client, data), new_photo(client, data)
+    a, b = new_photo(client, data), new_photo(client, data, again=True)
     client.delete(f"/api/photos/{a['id']}")
     client.delete(f"/api/photos/{b['id']}")
     client.post(f"/api/photos/{b['id']}/restore")

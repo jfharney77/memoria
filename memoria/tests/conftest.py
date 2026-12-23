@@ -46,7 +46,8 @@ def make_jpeg(color=(180, 120, 90), size=(64, 48)) -> bytes:
 @pytest.fixture()
 def upload(client):
     def _upload(color=(180, 120, 90), size=(64, 48), caption="test"):
-        r = client.post(f"/api/photos?caption={caption}",
+        # again=1: a test that uploads the same colour twice still wants two photos
+        r = client.post(f"/api/photos?caption={caption}&again=1",
                         files={"file": ("p.jpg", make_jpeg(color, size), "image/jpeg")})
         assert r.status_code == 200, r.text
         return r.json()

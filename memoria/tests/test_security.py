@@ -42,13 +42,16 @@ def encoded(fmt, size=(64, 48), **save) -> bytes:
     return buf.getvalue()
 
 
-def post_photo(client, data, name="p.jpg", caption=None, headers=None):
-    return client.post("/api/photos", params={} if caption is None else {"caption": caption},
+def post_photo(client, data, name="p.jpg", caption=None, headers=None, again=False):
+    params = {} if caption is None else {"caption": caption}
+    if again:
+        params["again"] = "1"
+    return client.post("/api/photos", params=params,
                        files={"file": (name, data, "image/jpeg")}, headers=headers or {})
 
 
-def new_photo(client, data=None) -> dict:
-    r = post_photo(client, unique_jpeg() if data is None else data)
+def new_photo(client, data=None, again=False) -> dict:
+    r = post_photo(client, unique_jpeg() if data is None else data, again=again)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -943,7 +946,7 @@ def test_purge_that_is_refused_deletes_no_row_and_no_file(app_module, client, mo
 
 def test_an_original_still_used_by_another_photo_is_not_deleted_or_counted(app_module, client, monkeypatch):
     data = unique_jpeg()
-    a, b = new_photo(client, data), new_photo(client, data)
+    a, b = new_photo(client, data), new_photo(client, data, again=True)
     shared = original_path(app_module, a["id"])
     set_aside(client, a)
     called = []

@@ -1159,8 +1159,9 @@ async function addOne(file) {
   const fd = new FormData();
   fd.append("file", file);
   try {
-    await api(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
+    const res = await api(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
     await refreshPhotos(); renderAlbum();
+    if (res.duplicate) showToast("That photo is already in the shoebox, so it wasn't added again.");
   } catch (err) {
     showToast(err.message && err.message !== "Failed to fetch" ? err.message
       : "The photo couldn't be added. Check that Reverie is still running, then try again.");

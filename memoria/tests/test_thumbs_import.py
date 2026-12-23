@@ -72,12 +72,13 @@ def local_ts(*parts) -> float:
     return datetime(*parts).timestamp()
 
 
-def post_one(client, data, name="p.jpg", headers=None):
-    return client.post("/api/photos", files={"file": (name, data, "image/jpeg")}, headers=headers or {})
+def post_one(client, data, name="p.jpg", headers=None, again=False):
+    return client.post("/api/photos" + ("?again=1" if again else ""),
+                       files={"file": (name, data, "image/jpeg")}, headers=headers or {})
 
 
-def add(client, data, name="p.jpg") -> dict:
-    r = post_one(client, data, name)
+def add(client, data, name="p.jpg", again=False) -> dict:
+    r = post_one(client, data, name, again=again)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -236,7 +237,7 @@ def test_duplicates_share_one_thumbnail(app_module, client):
     a = add(client, data)
     path = thumb_file(app_module, a["sha256"])
     before = path.stat()
-    b = add(client, data)  # the single-upload route still accepts the same photo twice
+    b = add(client, data, again=True)  # a second print on purpose
     assert a["id"] != b["id"] and a["sha256"] == b["sha256"]
     assert listed(client, a["id"])["thumb"] == listed(client, b["id"])["thumb"]
     after = path.stat()
@@ -389,7 +390,7 @@ def test_setting_a_photo_aside_keeps_its_thumbnail(app_module, client):
 
 def test_purge_removes_the_thumbnail_only_when_no_other_photo_shares_it(app_module, client):
     data = picture()
-    a, b = add(client, data), add(client, data)
+    a, b = add(client, data), add(client, data, again=True)
     path = thumb_file(app_module, a["sha256"])
     url = listed(client, a["id"])["thumb"]
     purge(client, a["id"])
@@ -404,7 +405,7 @@ def test_purge_removes_the_thumbnail_only_when_no_other_photo_shares_it(app_modu
 
 def test_purge_keeps_the_thumbnail_while_a_set_aside_photo_shares_it(app_module, client):
     data = picture()
-    a, b = add(client, data), add(client, data)
+    a, b = add(client, data), add(client, data, again=True)
     path = thumb_file(app_module, a["sha256"])
     assert client.delete(f"/api/photos/{b['id']}").status_code == 200  # b is set aside, not purged
     purge(client, a["id"])
@@ -415,7 +416,7 @@ def test_purge_keeps_the_thumbnail_while_a_set_aside_photo_shares_it(app_module,
 
 def test_purging_both_copies_at_once_removes_the_shared_thumbnail(app_module, client):
     data = picture()
-    a, b = add(client, data), add(client, data)
+    a, b = add(client, data), add(client, data, again=True)
     path = thumb_file(app_module, a["sha256"])
     purge(client, a["id"], b["id"])
     assert not path.exists()
@@ -790,10 +791,13 @@ def test_bulk_import_adds_a_photo_whose_only_copy_was_set_aside(app_module, clie
     assert row(app_module, gone["id"])["removed_at"] is not None  # the set-aside one is left alone
 
 
-def test_single_upload_still_accepts_a_duplicate(app_module, client):
+def test_single_upload_reports_a_duplicate_like_bulk_does(app_module, client):
     data = picture()
-    a, b = add(client, data), add(client, data)
-    assert a["id"] != b["id"] and set(a) == {"id", "url", "sha256"}
+    a = add(client, data)
+    b = add(client, data)
+    assert a["duplicate"] is False and b["duplicate"] is True and a["id"] == b["id"]
+    body = post_bulk(client, [("again.jpg", data)]).json()
+    assert body["duplicates"] == [{"filename": "again.jpg", "photo_id": a["id"]}]
 
 
 def test_bulk_import_size_cap_is_per_file(app_module, client, monkeypatch):

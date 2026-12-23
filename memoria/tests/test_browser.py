@@ -1746,6 +1746,18 @@ def rvb(rv) -> Reverie:
     return rv
 
 
+def test_adding_one_photo_that_is_already_there_says_so_and_adds_nothing(rvb):
+    rv, page = rvb, rvb.page
+    pid = rv.upload("the lake", color=(4, 5, 6))
+    with page.expect_response(lambda r: "/api/photos?" in r.url) as info:
+        rv.choose_file(name="copy.jpg", data=jpeg((4, 5, 6)))
+        rv.modal_button("Skip").click()
+    assert info.value.json()["duplicate"] is True and info.value.json()["id"] == pid
+    expect(rv.toast).to_have_text("That photo is already in the shoebox, so it wasn't added again.")
+    expect(rv.prints).to_have_count(1)
+    expect(rv.print_(pid).locator(".caption")).to_have_text("the lake")
+
+
 def test_adding_several_photos_at_once_with_a_duplicate_and_a_non_photo(rvb):
     rv, page, server = rvb, rvb.page, rvb.server
     known = jpeg((1, 2, 3))
@@ -2252,7 +2264,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
 
     # a photo with no kept clip has nothing to copy
     rv.back_to_album()
-    rv.open(rv.upload("just a photo"))
+    rv.open(rv.upload("just a photo", color=(30, 60, 90)))  # another photo, not the same one again
     expect(page.locator("#save-copy")).to_have_count(0)
 
 

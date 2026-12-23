@@ -1218,12 +1218,20 @@ def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = Fal
 
 
 @app.post("/api/photos")
-async def upload_photo(file: UploadFile = File(...), caption: str = ""):
+async def upload_photo(file: UploadFile = File(...), caption: str = "", again: bool = False):
+    """Add one photo. A photo whose bytes are already in the album is not added a second
+    time: the answer names the photo that is there, with `duplicate: true`. Pass
+    `again=1` to keep a second print of it on purpose (it still shares one original)."""
     ext = _photo_ext(file.filename)
     _check_caption(caption)
     data = await _read_capped(file)
-    stored = await run_in_threadpool(_store_photo, data, ext, caption)
-    return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"]}
+    stored = await run_in_threadpool(_store_photo, data, ext, caption, not again)
+    if "duplicate_of" in stored:
+        with db() as conn:
+            p = conn.execute("SELECT * FROM photos WHERE id=?", (stored["duplicate_of"],)).fetchone()
+        return {"id": p["id"], "url": _photo_url(p), "sha256": p["sha256"], "duplicate": True,
+                "caption": p["caption"]}
+    return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"], "duplicate": False}
 
 
 @app.post("/api/photos/bulk")
