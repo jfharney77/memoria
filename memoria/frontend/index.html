@@ -179,7 +179,7 @@ button{font-family:var(--font-ui);cursor:pointer}
 <main id="app"></main>
 <div id="overlays"></div>
 <div id="toasts" role="status" aria-live="polite"></div>
-<input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none">
+<input type="file" id="file-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple style="display:none">
 
 <script>
 "use strict";
@@ -244,6 +244,8 @@ async function api(path, opts) {
 async function refreshPhotos() { state.photos = await api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"); }
 
 /* ---------------- helpers ---------------- */
+// The whole photo as a browser can show it: a HEIC comes with a JPEG view copy.
+const shown = p => p.view || p.url;
 // A photo keeps its own shape wherever the whole picture matters (Direct, developing, takes),
 // so nothing is cut off and face outlines sit where the faces are. The design's fixed frame
 // is the fallback when the size isn't known. maxVh keeps a tall photo on the screen.
@@ -392,7 +394,7 @@ function renderAlbum() {
     el.addEventListener("click", () => openPrint(p));
     // a thumbnail that has gone missing: show the photo itself, once
     const img = $("img", el);
-    img.addEventListener("error", () => { if (img.getAttribute("src") !== p.url) img.src = p.url; }, {once: true});
+    img.addEventListener("error", () => { if (img.getAttribute("src") !== shown(p)) img.src = shown(p); }, {once: true});
     const vid = $("video", el);
     if (vid && !reducedMotion) {
       const play = () => { vid.classList.add("playing"); vid.play().catch(() => {}); };
@@ -520,7 +522,7 @@ function renderDirect() {
       <div>
         <div class="direct-paper" style="${photoRatio(p) ? `max-width:calc(74vh*${photoRatio(p).toFixed(4)});margin-left:auto;margin-right:auto;` : ""}">
           <div class="direct-photo" style="${photoRatio(p) ? `aspect-ratio:${photoRatio(p).toFixed(4)};` : ""}filter:${e.filter}">
-            <img src="${esc(p.url)}" alt="${esc(p.caption || "photo")}">
+            <img src="${esc(shown(p))}" alt="${esc(p.caption || "photo")}">
             ${state.faces.map((f, i) => faceBox(f, i)).join("")}
             <div class="grain" style="opacity:${e.grain * .5}"></div>
           </div>
@@ -1014,7 +1016,7 @@ function renderDeveloping() {
     document.body.insertAdjacentHTML("beforeend", `
     <div class="dev-scrim" id="dev" role="dialog" aria-modal="true" aria-label="Developing" aria-describedby="dev-stage-text">
       <div class="dev-print"><div class="dev-photo" style="${shapeStyle(photoRatio(p), 46, "300px")}">
-        <img src="${esc(p.url)}" alt=""></div></div>
+        <img src="${esc(shown(p))}" alt=""></div></div>
       <div class="dev-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"><div></div></div>
       <div class="dev-stage"><span class="dot" aria-hidden="true">●</span>&nbsp; <span id="dev-stage-text" aria-live="polite"></span></div>
       <div class="dev-detail"><span id="dev-detail-text" aria-live="polite"></span><div class="dev-close"><button type="button" class="ctl" id="dev-close">CLOSE — IT KEEPS DEVELOPING</button><button type="button" class="ctl" id="dev-stop">STOP MAKING THIS</button></div></div>
@@ -1070,7 +1072,7 @@ function renderDrawer(quiet) {
             <div class="take-frame" style="${shapeStyle(takeRatio(state.photo), 38)}">
               <span class="take-label">TAKE 0${i + 1}</span>
               <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button><button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button></span>
-              <img src="${esc(state.photo.url)}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
+              <img src="${esc(shown(state.photo))}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata" aria-label="Take ${i + 1} preview"></video>
             </div>
             <div class="take-pick" id="take-pick-${i}">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>

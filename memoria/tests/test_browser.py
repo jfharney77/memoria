@@ -1713,6 +1713,21 @@ def test_a_missing_thumbnail_falls_back_to_the_photo_itself(rv):
     page.wait_for_function("i => i.complete && i.naturalWidth === 800", arg=img.element_handle())
 
 
+def test_a_photo_with_a_view_copy_is_shown_from_it_and_the_picker_takes_heic(rv):
+    """A HEIC original can't be shown by Chrome, so the page uses the API's `view` for it."""
+    page = rv.page
+    pid = rv.upload("from the phone")
+    real = rv.api("/api/photos")
+    view = real[0]["thumb"]  # stands in for a HEIC's JPEG view copy
+    answer = [{**p, "url": p["url"].rsplit(".", 1)[0] + ".heic", "view": view} for p in real]
+    page.route(re.compile(r"/api/photos$"), lambda r: r.fulfill(json=answer))
+    page.reload()
+    rv.open(pid)
+    expect(page.locator(".direct-photo img")).to_have_attribute("src", view)
+    accept = page.locator("#file-input").get_attribute("accept").split(",")
+    assert {"image/heic", "image/heif", ".heic", ".heif"} <= set(accept)
+
+
 def test_a_photo_list_without_thumbnails_still_shows_the_album(rv):
     """An older server answer (no thumb, no size) must not break the print."""
     page = rv.page

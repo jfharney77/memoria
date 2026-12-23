@@ -1129,3 +1129,76 @@ def test_a_phone_jpeg_with_a_second_picture_inside_is_a_photo(client, app_module
     bulk = client.post("/api/photos/bulk", files=[("files", ("other.jpeg", _mpo_bytes((300, 200)), "image/jpeg"))])
     assert [a["filename"] for a in bulk.json()["added"]] == ["other.jpeg"] and bulk.json()["skipped"] == []
     client.delete(f"/api/photos/{r.json()['id']}"); client.delete(f"/api/photos/{bulk.json()['added'][0]['id']}")
+
+
+# HEIC view copies. A browser can't show HEIC, so the page is given a large JPEG instead of
+# the original wherever it shows the whole photo. Same stand-in reader as above.
+
+def view_file(app_module, sha) -> Path:
+    return app_module.THUMBS_DIR / sha[:2] / f"{sha}-view.jpg"
+
+
+def test_a_heic_gets_a_view_copy_the_browser_can_show(app_module, client, fake_pillow_heif):
+    data = fake_heic((3000, 1500), exif=exif_with(original="2021:09:10 11:12:13", gps=True))
+    photo = add(client, data, "IMG_0100.HEIC")
+    sha = photo["sha256"]
+    entry = listed(client, photo["id"])
+    assert entry["view"] == f"/media/thumbs/{sha[:2]}/{sha}-view.jpg"
+    assert entry["url"].endswith(".heic")  # the original is still what it was
+    r = client.get(entry["view"])
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    with Image.open(io.BytesIO(r.content)) as im:
+        assert im.format == "JPEG" and im.size == (2048, 1024)
+        assert not im.getexif()  # nothing carried over, GPS included
+    assert app_module.originals.path(row(app_module, photo["id"])["original"]).read_bytes() == data
+
+
+def test_a_jpeg_is_its_own_view(app_module, client):
+    photo = add(client, picture())
+    entry = listed(client, photo["id"])
+    assert entry["view"] == entry["url"]
+    assert not view_file(app_module, photo["sha256"]).exists()
+
+
+def test_a_stored_heic_gets_its_view_copy_lazily(app_module, client, fake_pillow_heif):
+    data = fake_heic((900, 600))
+    photo_id = insert_row(app_module, data, ext=".heic")
+    sha = hashlib.sha256(data).hexdigest()
+    try:
+        assert listed(client, photo_id)["view"] == f"/media/thumbs/{sha[:2]}/{sha}-view.jpg"
+        with Image.open(view_file(app_module, sha)) as im:
+            assert im.size == (900, 600)  # never made bigger than the photo
+    finally:
+        forget(app_module, photo_id)
+
+
+def test_a_heic_whose_view_copy_cant_be_made_shows_its_thumbnail(app_module, client, no_pillow_heif):
+    data = FAKE_HEIC_HEADER + picture(fmt="PNG")
+    photo_id = insert_row(app_module, data, ext=".heic")
+    try:
+        entry = listed(client, photo_id)
+        assert entry["view"] == entry["thumb"]  # the original itself, as nothing better can be made
+    finally:
+        forget(app_module, photo_id)
+
+
+def test_reading_a_stored_heic_for_a_take_registers_the_reader(app_module, client, fake_pillow_heif):
+    """After a restart nothing has registered the reader; a take must still open the photo."""
+    data = fake_heic((320, 160))
+    photo_id = insert_row(app_module, data, ext=".heic")
+    try:
+        assert fake_pillow_heif == []
+        path = app_module._photo_path(photo_id)
+        assert fake_pillow_heif
+        with Image.open(path) as im:
+            assert im.size == (320, 160)
+    finally:
+        forget(app_module, photo_id)
+
+
+def test_purge_removes_a_heic_view_copy_with_its_thumbnail(app_module, client, fake_pillow_heif):
+    photo = add(client, fake_heic((400, 200)), "IMG_0200.heic")
+    sha = photo["sha256"]
+    assert view_file(app_module, sha).is_file() and thumb_file(app_module, sha).is_file()
+    assert purge(client, photo["id"])["files_left_behind"] == 0
+    assert not view_file(app_module, sha).exists() and not thumb_file(app_module, sha).exists()

@@ -2,6 +2,8 @@ fastapi
 uvicorn[standard]
 python-multipart
 python-dotenv
+Pillow
+pillow-heif     # iPhone HEIC photos; without it a HEIC is refused with a plain message
 # local video generation
 torch            # install the CUDA build matching your driver first: https://pytorch.org
 diffusers>=0.32

@@ -667,7 +667,10 @@ def _photo_path(photo_id: str) -> Path:
         row = conn.execute("SELECT filename, original FROM photos WHERE id=?", (photo_id,)).fetchone()
     if not row:
         raise RuntimeError(f"photo {photo_id} not found")
-    return originals.path(row["original"]) if row["original"] else PHOTOS_DIR / row["filename"]
+    path = originals.path(row["original"]) if row["original"] else PHOTOS_DIR / row["filename"]
+    if path.suffix.lower() in HEIF_EXTS:
+        _heif_ready()  # whatever reads it next (a take, a scene, a cloud copy) opens it with Pillow
+    return path
 
 
 def _photo_url(p) -> str:
@@ -687,6 +690,25 @@ def _thumb_rel(sha: str) -> str:
     return f"{sha[:2]}/{sha}.jpg"
 
 
+# A browser can't show a HEIC photo, so one gets a view copy as well: a large JPEG beside
+# its thumbnail, made the same way (upright, nothing carried over). The page shows it where
+# it would show the photo itself. Takes are still made from the original.
+VIEW_SIDE = 2048
+
+
+def _view_rel(sha: str) -> str:
+    return f"{sha[:2]}/{sha}-view.jpg"
+
+
+def _view_path(sha) -> Path | None:
+    thumb = _thumb_path(sha)
+    return originals.guard_derivative(THUMBS_DIR / _view_rel(sha)) if thumb is not None else None
+
+
+def _needs_view(original: str | None) -> bool:
+    return bool(original) and Path(original).suffix.lower() in HEIF_EXTS
+
+
 def _thumb_path(sha) -> Path | None:
     """Where the thumbnail for an original with this hash lives, or None for a bad hash."""
     if not isinstance(sha, str) or len(sha) != 64 or set(sha) - set("0123456789abcdef"):
@@ -694,12 +716,14 @@ def _thumb_path(sha) -> Path | None:
     return originals.guard_derivative(THUMBS_DIR / _thumb_rel(sha))
 
 
-def _write_thumb(source, sha: str, ext: str = "") -> bool:
-    """Make the thumbnail from a photo (a path or a readable file). The source is only
-    read. Written to a temp file and renamed, so a half-made one is never served."""
+def _write_thumb(source, sha: str, ext: str = "", view: bool = False) -> bool:
+    """Make the thumbnail (or with view, the view copy) from a photo (a path or a readable
+    file). The source is only read. Written to a temp file and renamed, so a half-made one
+    is never served."""
     import tempfile
     from PIL import Image, ImageOps
-    target = _thumb_path(sha)
+    target = _view_path(sha) if view else _thumb_path(sha)
+    side = VIEW_SIDE if view else THUMB_SIDE
     if target is None:
         return False
     if ext in HEIF_EXTS:
@@ -708,9 +732,9 @@ def _write_thumb(source, sha: str, ext: str = "") -> bool:
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with Image.open(source) as im:
-            im.draft("RGB", (THUMB_SIDE, THUMB_SIDE))  # lets a big JPEG decode small
+            im.draft("RGB", (side, side))  # lets a big JPEG decode small
             im = ImageOps.exif_transpose(im)
-            im.thumbnail((THUMB_SIDE, THUMB_SIDE), Image.LANCZOS)
+            im.thumbnail((side, side), Image.LANCZOS)
             if im.mode not in ("RGB", "RGBA", "L", "LA", "P"):
                 im = im.convert("RGB")
             rgba = im.convert("RGBA")
@@ -750,6 +774,34 @@ def _ensure_thumb(sha: str, original: str) -> bool:
         if not ok:
             _thumb_failed.add(sha)
         return ok
+
+
+def _ensure_view(sha: str, original: str) -> bool:
+    """Make a missing view copy from the stored original, under the originals lock."""
+    target = _view_path(sha)
+    if target is None:
+        return False
+    with _originals_lock:
+        if target.is_file():
+            return True
+        try:
+            source = originals.path(original)
+        except PermissionError:
+            return False
+        return source.is_file() and _write_thumb(source, sha, source.suffix.lower(), view=True)
+
+
+def _view_url(p, thumb: str, deadline: float | None = None) -> str:
+    """What the page shows for the whole photo: the photo itself, or for a HEIC its view
+    copy (made now if need be), else its thumbnail."""
+    if not _needs_view(p["original"]):
+        return _photo_url(p)
+    target = _view_path(p["sha256"])
+    if target is not None and (target.is_file() or (
+            p["sha256"] not in _thumb_failed and (deadline is None or time.monotonic() < deadline)
+            and _ensure_view(p["sha256"], p["original"]))):
+        return f"/media/thumbs/{_view_rel(p['sha256'])}"
+    return thumb
 
 
 def _thumb_url(p, deadline: float | None = None) -> str:
@@ -1107,6 +1159,7 @@ def list_photos(order: str = "added"):
         out = []
         deadline = time.monotonic() + THUMB_BUDGET_SECONDS
         for p in photos:
+            thumb = _thumb_url(p, deadline)
             clips = conn.execute(
                 "SELECT * FROM clips WHERE photo_id=? ORDER BY created_at DESC",
                 (p["id"],),
@@ -1118,7 +1171,8 @@ def list_photos(order: str = "added"):
                 {
                     "id": p["id"],
                     "url": _photo_url(p),
-                    "thumb": _thumb_url(p, deadline),
+                    "thumb": thumb,
+                    "view": _view_url(p, thumb, deadline),
                     "width": p["width"],
                     "height": p["height"],
                     "caption": p["caption"],
@@ -1223,6 +1277,8 @@ def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = Fal
             )
         target = _thumb_path(sha)
         made = bool(target) and (target.is_file() or _write_thumb(io.BytesIO(data), sha, ext))
+        if ext in HEIF_EXTS and (view := _view_path(sha)) and not view.is_file():
+            _write_thumb(io.BytesIO(data), sha, ext, view=True)
     url = f"/media/originals/{rel}"
     return {"id": photo_id, "url": url, "sha256": sha,
             "thumb": f"/media/thumbs/{_thumb_rel(sha)}" if made else url}
@@ -1865,6 +1921,7 @@ def purge_originals(req: PurgeRequest):
                 if thumb is not None and thumb not in thumbs and not conn.execute(
                         "SELECT 1 FROM photos WHERE sha256=?", (r["sha256"],)).fetchone():
                     thumbs.append(thumb)
+                    thumbs.append(_view_path(r["sha256"]))  # a HEIC's view copy, if it has one
         # The rows are committed. Only now delete files, so a failure here can leave a
         # stray file behind but never a photo that points at nothing.
         deleted_files, leftover = 0, 0

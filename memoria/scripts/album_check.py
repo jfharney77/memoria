@@ -379,7 +379,7 @@ def _check(data: Path, conn, deep: bool) -> dict:
     for rel, (path, st) in on_disk["thumbs"].items():
         if is_partial(path.name):
             orphan("stray_partial", f"thumbs/{rel}", st.st_size)
-        elif path.stem not in shas:
+        elif path.stem.removesuffix("-view") not in shas:  # a HEIC's view copy goes with it
             orphan("orphan_thumb", f"thumbs/{rel}", st.st_size)
 
     # ---- legacy copies in data/photos

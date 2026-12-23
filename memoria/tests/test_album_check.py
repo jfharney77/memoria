@@ -157,6 +157,15 @@ def flip(path: Path):
 
 # ------------------------------------------------------------------- check
 
+def test_a_heic_view_copy_is_not_an_orphan_but_one_with_no_photo_is(album):
+    sha = album.o1.stem
+    (album.root / "thumbs" / sha[:2] / f"{sha}-view.jpg").write_bytes(make_jpeg(size=(8, 8)))
+    assert "orphan_thumb" not in problems(album.root)
+    (album.root / "thumbs" / "ab").mkdir()
+    (album.root / "thumbs" / "ab" / ("ab" * 32 + "-view.jpg")).write_bytes(b"x")
+    assert "orphan_thumb" in problems(album.root)
+
+
 def test_clean_album(album):
     report = tool.check_album(album.root)
     assert report["ok"] and report["problem_count"] == 0 and report["findings"] == []
