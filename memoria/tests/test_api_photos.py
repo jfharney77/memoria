@@ -26,6 +26,13 @@ def unique_jpeg(size=(64, 48)) -> bytes:
     return buf.getvalue()
 
 
+def unique_image(fmt="JPEG", size=(64, 48)) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)).save(buf, format=fmt)
+    return buf.getvalue()
+
+
 def post_photo(client, data=None, name="p.jpg", caption=None, again=False):
     params = {} if caption is None else {"caption": caption}
     if again:
@@ -109,7 +116,8 @@ def purge(client, ids, confirm_count):
     ("no_extension", ".jpg"),  # a file with no extension is taken as a JPEG
 ])
 def test_upload_accepts_photo_extensions(app_module, client, name, stored_ext):
-    data = unique_jpeg()
+    fmt = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG", ".webp": "WEBP"}[stored_ext]
+    data = unique_image(fmt)
     r = post_photo(client, data, name)
     assert r.status_code == 200, r.text
     body = r.json()
@@ -1082,3 +1090,55 @@ def test_a_caption_edit_from_another_site_is_refused(app_module, client):
                      headers={"Origin": "http://evil.example"})
     assert r.status_code == 403
     assert photo_row(app_module, photo["id"])["caption"] == "kept"
+
+
+# ------------------------------------------- is it really a photo?
+
+@pytest.mark.parametrize("fmt", ["WEBP", "PNG"])
+def test_an_animation_is_not_a_photo(app_module, client, fmt):
+    from PIL import Image
+    frames = [Image.new("RGB", (64, 48), (i * 60, 10, 10)) for i in range(3)]
+    buf = io.BytesIO()
+    frames[0].save(buf, format=fmt, save_all=True, append_images=frames[1:])
+    r = post_photo(client, buf.getvalue(), f"moving.{fmt.lower()}")
+    assert r.status_code == 400
+    assert r.json()["detail"] == "That file is an animation, not a photo. Choose a still photo."
+
+
+@pytest.mark.parametrize("size", [(1, 1), (31, 400), (20000, 2)])
+def test_a_picture_too_small_to_be_a_photo_is_refused(app_module, client, size):
+    r = post_photo(client, unique_image("PNG", size), "pixel.png")
+    assert r.status_code == 400
+    assert r.json()["detail"] == app_module.TOO_SMALL and "32 pixels" in app_module.TOO_SMALL
+
+
+def test_the_smallest_allowed_photo_is_taken(app_module, client):
+    assert post_photo(client, unique_image("JPEG", (32, 32))).status_code == 200
+
+
+@pytest.mark.parametrize("name,fmt,stored_ext", [
+    ("holiday.jpg", "PNG", ".png"), ("holiday.png", "JPEG", ".jpg"),
+    ("holiday.webp", "JPEG", ".jpg"), ("holiday.jpeg", "WEBP", ".webp"),
+])
+def test_an_original_is_stored_under_what_it_really_is(app_module, client, name, fmt, stored_ext):
+    data = unique_image(fmt)
+    photo = new_photo(client, data, name)
+    row = photo_row(app_module, photo["id"])
+    assert row["original"].endswith(stored_ext) and photo["url"].endswith(stored_ext)
+    assert original_path(app_module, photo["id"]).read_bytes() == data  # the bytes as they came
+
+
+def test_bulk_import_skips_animations_and_tiny_pictures_with_the_same_reasons(app_module, client):
+    from PIL import Image
+    frames = [Image.new("RGB", (64, 48), (i * 60, 10, 10)) for i in range(2)]
+    buf = io.BytesIO()
+    frames[0].save(buf, format="WEBP", save_all=True, append_images=frames[1:])
+    r = client.post("/api/photos/bulk", files=[
+        ("files", ("moving.webp", buf.getvalue(), "image/webp")),
+        ("files", ("pixel.png", unique_image("PNG", (1, 1)), "image/png")),
+        ("files", ("fine.jpg", unique_image(), "image/jpeg"))])
+    body = r.json()
+    assert [a["filename"] for a in body["added"]] == ["fine.jpg"]
+    assert body["skipped"] == [
+        {"filename": "moving.webp", "reason": app_module.NOT_STILL},
+        {"filename": "pixel.png", "reason": app_module.TOO_SMALL}]

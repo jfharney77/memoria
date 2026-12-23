@@ -1197,12 +1197,20 @@ NOT_SAVED = "Reverie couldn't save that photo just now. Check the disk has room,
 PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_UPLOAD_BYTES = int(float(os.getenv("MEMORIA_MAX_UPLOAD_MB", "50")) * 2**20)
 MAX_PIXELS = 60_000_000
+MIN_SIDE = 32  # smaller than this is an icon or a tracking pixel, not a photo
+NOT_STILL = "That file is an animation, not a photo. Choose a still photo."
+TOO_SMALL = (f"That picture is too small to be a photo Reverie can use. "
+             f"Choose one at least {MIN_SIDE} pixels on each side.")
+# What a stored original is called follows what it really is, whatever its name said.
+FORMAT_EXTS = {"JPEG": (".jpg", ".jpeg"), "MPO": (".jpg", ".jpeg"), "PNG": (".png",),
+               "WEBP": (".webp",), "HEIF": (".heic", ".heif")}
 MAX_CAPTION = 300
 MAX_BULK_FILES = 200
 
 
-def _check_photo(data: bytes, ext: str = ".jpg"):
-    """Only store what really is a photo: the bytes become an immutable original."""
+def _check_photo(data: bytes, ext: str = ".jpg") -> str:
+    """Only store what really is a photo: the bytes become an immutable original. Returns
+    the extension to store it under: the name's, unless the bytes are another format."""
     from PIL import Image
     # MPO is what phones write when a JPEG carries a second picture (a depth or brightness
     # map). It is a normal JPEG to every browser and to the video models, which use the first.
@@ -1210,11 +1218,17 @@ def _check_photo(data: bytes, ext: str = ".jpg"):
     try:
         with Image.open(io.BytesIO(data)) as im:
             fmt, (w, h) = im.format, im.size
+            # an MPO's second picture is a depth or brightness map, not another frame
+            frames = 1 if fmt == "MPO" else getattr(im, "n_frames", 1)
             im.verify()
     except Exception:
         raise HTTPException(400, NOT_A_PHOTO)
     if fmt not in allowed:
         raise HTTPException(400, NOT_A_PHOTO)
+    if frames > 1:
+        raise HTTPException(400, NOT_STILL)
+    if min(w, h) < MIN_SIDE:
+        raise HTTPException(400, TOO_SMALL)
     if w * h > MAX_PIXELS:
         raise HTTPException(400, "That photo has more detail than Reverie can handle. "
                                  "Save a smaller copy and add that.")
@@ -1224,6 +1238,8 @@ def _check_photo(data: bytes, ext: str = ".jpg"):
     except Exception:
         raise HTTPException(400, "That photo file looks damaged or incomplete. "
                                  "Try another copy of it.")
+    fits = FORMAT_EXTS[fmt]
+    return ext if ext in fits else fits[0]
 
 
 def _photo_ext(filename: str | None) -> str:
@@ -1257,7 +1273,7 @@ def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = Fal
     """Check the bytes, store them as an immutable original, add the photo and make its
     thumbnail. With skip_duplicate, bytes already in the album are reported, not added."""
     import hashlib
-    _check_photo(data, ext)
+    ext = _check_photo(data, ext)
     taken_at, width, height = _photo_meta(io.BytesIO(data), ext)
     photo_id = uuid.uuid4().hex[:12]
     with _originals_lock:
