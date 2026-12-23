@@ -1,4 +1,5 @@
 # tests and the visual comparison script (not needed to run the app)
 pytest
 httpx
+numpy        # test_sound.py builds its test audio with it (torch brings it in a full install)
 playwright   # uses the system Chrome: scripts/visual_compare.py launches channel="chrome"

@@ -1,0 +1,9 @@
+# What the tests need from the app's own requirements, without the GPU stack (torch,
+# diffusers, transformers): generation is faked in the tests, so these are enough.
+# Used by .github/workflows/tests.yml together with requirements-dev.txt.
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+Pillow
+imageio[ffmpeg]   # the ffmpeg that era looks and labelled exports run in the tests
