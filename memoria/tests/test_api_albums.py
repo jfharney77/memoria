@@ -112,7 +112,7 @@ def test_assign_filter_and_make_loose(client):
 
 def test_the_album_filter_combines_with_date_taken(app_module, client):
     a = new_album(client)
-    undated, late, early = (add_photo(client, a["id"]) for _ in range(3))
+    late, early, undated = (add_photo(client, a["id"]) for _ in range(3))  # added in this order
     stray = add_photo(client)
     with app_module.db() as conn:
         conn.execute("UPDATE photos SET taken_at=? WHERE id=?", (2_000_000_000.0, late["id"]))
@@ -120,7 +120,8 @@ def test_the_album_filter_combines_with_date_taken(app_module, client):
         conn.execute("UPDATE photos SET taken_at=? WHERE id=?", (50.0, stray["id"]))
     assert ids(client, f"?album={a['id']}&order=taken") == [early["id"], late["id"], undated["id"]]
     assert ids(client, f"?order=taken&album={a['id']}") == [early["id"], late["id"], undated["id"]]
-    assert ids(client, f"?album={a['id']}") == [early["id"], late["id"], undated["id"]][::-1]
+    # without order=taken, the album's own order: newest added first
+    assert ids(client, f"?album={a['id']}") == [undated["id"], early["id"], late["id"]]
     assert client.get(f"/api/photos?album={a['id']}&order=nope").status_code == 400
 
 

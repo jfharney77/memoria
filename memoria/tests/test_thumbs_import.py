@@ -941,9 +941,9 @@ def test_bulk_import_holds_one_photo_at_a_time(app_module, client, monkeypatch):
         events.append(("read", f.filename))
         return await real_read(f)
 
-    def store(data, ext, caption, skip_duplicate=False):
+    def store(data, ext, caption, skip_duplicate=False, album_id=None):
         events.append(("store", skip_duplicate))
-        return real_store(data, ext, caption, skip_duplicate)
+        return real_store(data, ext, caption, skip_duplicate, album_id)
 
     monkeypatch.setattr(app_module, "_read_capped", read)
     monkeypatch.setattr(app_module, "_store_photo", store)
