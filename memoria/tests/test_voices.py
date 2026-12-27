@@ -768,7 +768,7 @@ def test_run_job_speaks_a_line_for_a_person_with_a_stored_voice(app_module, clie
     assert row["status"] == "done"
     note = recipe_sound(client, cid)
     assert note == {"ambience": None, "ambience_prompt": None, "voices": [f"{gran.upper()}, 80"],
-                    "failed": [], "skipped": []}
+                    "failed": [], "skipped": [], "spoken": [{"line": "Hello, my loves", "start": 0.12}]}
     assert pop not in json.dumps(note)
     assert clip_file(app_module, cid).read_bytes() == b"fake mp4 " + cid.encode() + b" +sound"
     assert str(app_module.VOICES_DIR) not in json.dumps(client.get(f"/api/clips/{cid}").json())

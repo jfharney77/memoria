@@ -1113,6 +1113,12 @@ def _recipe(c) -> dict:
     }
 
 
+def _subtitles(c) -> list[dict]:
+    """The lines this take was directed to say, timed as fractions of the clip."""
+    from backend.generation import subtitles
+    return subtitles.cues(_take_directions(c), c["prompt"], (_settings(c) or {}).get("sound"))
+
+
 def _clip_url(c) -> str | None:
     """Where a take plays from. Sound added afterwards changes the file under the same
     name, so that case carries a version for the browser to notice."""
@@ -1138,6 +1144,7 @@ def _clip_json(c, conn=None) -> dict:
         "occasion": c["occasion"],
         "batch_id": c["batch_id"],
         "kept": bool(c["kept"]),
+        "subtitles": _subtitles(c),
         "recipe": _recipe(c),
     }
 
@@ -1657,11 +1664,12 @@ def _sweep_exports(now: float | None = None):
 @app.get("/api/clips/{clip_id}/export")
 def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
     """Download a finished clip as an MP4 or a looping GIF that says it is AI-generated:
-    in its metadata always, and in a small visible line unless mark=0 (a GIF always has it)."""
+    in its metadata always, and in a small visible line unless mark=0 (a GIF always has it).
+    A line somebody was directed to say is drawn in as a subtitle either way."""
     import hashlib
     import subprocess
     import tempfile
-    from backend.generation import export
+    from backend.generation import export, subtitles
 
     fmt = format.strip().lower()
     if fmt not in export.FORMATS:
@@ -1689,9 +1697,10 @@ def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
     except (TypeError, ValueError, OverflowError, OSError):
         made_on = ""
     media_type, ext = export.FORMATS[fmt]
+    cues = _subtitles(c)
     # The name carries everything the copy depends on, so a stale one is never served.
     digest = hashlib.sha256(repr((c["id"], stat.st_mtime_ns, stat.st_size, fmt, marked, caption, made_on,
-                                  export.label(made_on), export.MARK_TEXT)).encode()).hexdigest()[:20]
+                                  export.label(made_on), export.MARK_TEXT, cues)).encode()).hexdigest()[:20]
     target = originals.guard_derivative(EXPORTS_DIR / f"{_export_stem(clip_id)}-{digest}{ext}")
     with _export_locks_guard:
         lock = _export_locks.setdefault(target.name, threading.Lock())
@@ -1710,14 +1719,16 @@ def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
                     fd, tmp = tempfile.mkstemp(dir=EXPORTS_DIR, suffix=".part")
                     os.close(fd)
                     if fmt == "gif":
-                        export.export_gif(str(source), tmp, made_on=made_on)
+                        export.export_gif(str(source), tmp, made_on=made_on, cues=cues)
                     else:
                         export.export_mp4(str(source), tmp, title=caption or "An imagining made with Reverie",
-                                          made_on=made_on, mark=marked)
+                                          made_on=made_on, mark=marked, cues=cues)
                     os.chmod(tmp, 0o644)
                     os.replace(tmp, target)
                 except export.Unavailable:
                     raise HTTPException(503, "Reverie can't make copies on this computer yet (ffmpeg is missing).")
+                except subtitles.CannotDraw as exc:
+                    raise HTTPException(500, str(exc))
                 except (subprocess.SubprocessError, OSError, RuntimeError, ValueError):
                     raise HTTPException(500, "Reverie couldn't make that copy just now. Try again in a moment.")
                 finally:

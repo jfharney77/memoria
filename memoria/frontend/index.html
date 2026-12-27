@@ -57,6 +57,14 @@ button{font-family:var(--font-ui);cursor:pointer}
 .frame img,.frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .frame video{opacity:0}
 .frame video.playing{opacity:1}
+/* the line a person says, over a playing clip (the stored clip has no text in it) */
+.subtitle{position:absolute;left:7%;right:7%;bottom:12px;z-index:2;text-align:center;
+  pointer-events:none;font-size:var(--type-13);line-height:1.6;overflow-wrap:anywhere}
+.subtitle span{background:var(--badge-scrim);color:var(--text);padding:2px 7px;border-radius:var(--radius-4);
+  -webkit-box-decoration-break:clone;box-decoration-break:clone}
+.frame .subtitle{visibility:hidden}
+.frame video.playing~.subtitle{visibility:visible}
+.subtitle.under{position:static;margin-bottom:16px}
 .tape{font-family:var(--font-mono);position:absolute;top:-12px;width:86px;height:26px;
   background:var(--tape);box-shadow:var(--shadow-tape);z-index:2;display:flex;align-items:center;
   justify-content:center;font-size:var(--type-9);color:var(--faint);letter-spacing:.1em}
@@ -354,6 +362,23 @@ function quietModal(html, wide, opts = {}) {
   });
 }
 
+/* ---------------- subtitles: the line a person was directed to say ---------------- */
+// The server times each line as a fraction of the clip: [{text, start, end}].
+function subtitleHtml(t, under) {
+  return t?.subtitles?.length
+    ? `<div class="subtitle ${under ? "under" : ""}"><span>${esc(t.subtitles[0].text)}</span></div>` : "";
+}
+function followSubtitles(vid, t) {
+  const el = vid && $(".subtitle span", vid.parentElement), cues = t?.subtitles || [];
+  if (!el || cues.length < 2) return;  // a line on its own stays up for the whole clip
+  const sync = () => {
+    const at = vid.duration ? vid.currentTime / vid.duration : 0;
+    el.textContent = (cues.find(c => at < c.end) || cues[cues.length - 1]).text;
+  };
+  vid.addEventListener("timeupdate", sync);
+  vid.addEventListener("seeked", sync);
+}
+
 /* ================= The Attic (album) ================= */
 function albumTabs() {
   const occ = [...new Set(state.photos.map(p => p.occasion).filter(Boolean))];
@@ -396,6 +421,7 @@ function renderAlbum() {
     const img = $("img", el);
     img.addEventListener("error", () => { if (img.getAttribute("src") !== shown(p)) img.src = shown(p); }, {once: true});
     const vid = $("video", el);
+    followSubtitles(vid, p.kept_clip);
     if (vid && !reducedMotion) {
       const play = () => { vid.classList.add("playing"); vid.play().catch(() => {}); };
       const stop = () => { vid.classList.remove("playing"); vid.pause(); vid.currentTime = 0; };
@@ -416,7 +442,7 @@ function printCard(p, i) {
   else if (live) badge = `<span class="badge live"><span class="dot" aria-hidden="true">●</span> LIVE</span>`;
   else if (p.developing) badge = `<span class="badge">DEVELOPING…</span>`;
   const video = live && !p.tender
-    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata" aria-label="${esc("Live imagining of " + (p.caption || "this photo"))}"></video>` : "";
+    ? `<video src="${esc(p.kept_clip.url)}" muted loop playsinline preload="metadata" aria-label="${esc("Live imagining of " + (p.caption || "this photo"))}"></video>${subtitleHtml(p.kept_clip)}` : "";
   // The album shows a small copy; the photo's own size, when known, holds the layout while it loads.
   const dims = p.width > 0 && p.height > 0 ? ` width="${Number(p.width)}" height="${Number(p.height)}"` : "";
   const name = [p.caption || "Photo with no caption", p.date,
@@ -791,7 +817,7 @@ function personCard(idx) {
       <textarea id="action-${idx}" data-k="action:${idx}" data-dir-field="action" data-person="${idx}"
         placeholder="e.g. looks up and smiles at the camera">${esc(d.action)}</textarea>
       <label class="label" for="line-${idx}" style="margin-top:12px">What do they say? <span style="color:var(--faint)">(optional — spoken in their voice)</span></label>
-      <input type="text" id="line-${idx}" data-k="line:${idx}" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
+      <input type="text" maxlength="200" id="line-${idx}" data-k="line:${idx}" data-dir-field="line" data-person="${idx}" value="${esc(d.line)}" placeholder="a short line, subtitled">
     </div>`;
 }
 
@@ -857,6 +883,7 @@ function recipeRows(t) {
     ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}${r.era_applied === false
       ? "\n" + (r.era_problem || "the era's look couldn't be added to this take") : ""}` : "none", !!r.era_filter],
     ["OCCASION", r.occasion || "none"],
+    ...(t.subtitles?.length ? [["SUBTITLE", t.subtitles.map(c => c.text).join("\n"), true]] : []),
     ...(r.sound ? [["SOUND", soundNote(r.sound), !!r.sound.ambience_prompt]] : []),
   ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
 }
@@ -873,13 +900,16 @@ function soundNote(sd) {
 async function hearKept() {
   const t = state.photo?.kept_clip;
   if (!t?.url) return;
-  await quietModal(`
+  const closed = quietModal(`
     <h2 class="hx modal-title">${esc(state.photo.caption || "The live imagining")}</h2>
     <video src="${esc(t.url)}" controls autoplay playsinline aria-label="The live imagining, with sound"
       style="display:block;width:100%;max-height:60vh;margin-bottom:16px;background:var(--raised)"></video>
+    ${subtitleHtml(t, true)}
     <div style="display:flex;gap:12px">
       <button type="button" class="secondary" data-val="" data-first>Close</button>
     </div>`, true, {back: "hear-kept"});
+  followSubtitles($(".modal video"), t);
+  await closed;
 }
 async function addSound(t) {
   let res;
@@ -1084,6 +1114,7 @@ function renderDrawer(quiet) {
               <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button><button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button></span>
               <img src="${esc(shown(state.photo))}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata" aria-label="Take ${i + 1} preview"></video>
+              ${subtitleHtml(t)}
             </div>
             <div class="take-pick" id="take-pick-${i}">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
           </div>`).join("")}
@@ -1137,6 +1168,7 @@ function renderDrawer(quiet) {
       if (v && hasSound(state.takes[state.take]) && !reducedMotion) { v.muted = false; v.loop = false; v.currentTime = 0; v.play().catch(() => {}); }
     });
     const vid = $("video", el), choose = $(".take-choose", el);
+    followSubtitles(vid, state.takes[+el.dataset.take]);
     if (vid && !reducedMotion) {
       el.addEventListener("mouseenter", () => vid.play().catch(() => {}));
       el.addEventListener("mouseleave", () => { vid.pause(); vid.currentTime = 0; });

@@ -32,6 +32,10 @@ Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded 
 - **Spoken lines**: `VOICE_BACKEND=f5` (`pip install f5-tts`) or `VOICE_BACKEND=command` with `VOICE_COMMAND` for an engine in its own virtualenv. A voice is added with `POST /api/voices` (a 5–60 s recording, the person's name, and a note of who agreed), listed with `GET /api/voices`, and withdrawn with `DELETE /api/voices/{id}`. There is no page for this yet.
 - Sound never fails a take: if it can't be added the take stays silent, and DETAILS says so. Files with sound are tagged as AI-generated in their metadata. Tap a take to hear it.
 
+## Subtitles
+
+Tap a face and fill in "What do they say?", and the line shows over the clip while it plays, on the print and in the takes drawer. Two people's lines take turns, in step with their voices when they are spoken. A saved copy (MP4 or GIF) has the line drawn in. If you tweak a take's prompt and change the line there, it is no longer shown.
+
 ## Tuning for 8 GB
 
 - Env vars: `NUM_FRAMES` (default 121 ≈ 5 s), `NUM_STEPS` (default 30 — drop to 8 if you switch `LTX_MODEL` to a distilled checkpoint).
@@ -45,6 +49,7 @@ backend/generation/video.py  LTX-Video local + fal.ai cloud backends
 backend/generation/voice.py  spoken lines in a consented voice (pluggable, off by default)
 backend/generation/audio.py  scene ambience backends + ffmpeg muxing (off by default)
 backend/generation/sound.py  lays ambience and lines under a finished take
+backend/generation/subtitles.py  the line a person says: when it shows, and drawing it into a copy
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
