@@ -400,6 +400,23 @@ function inTab(p) {
   if (state.tab.startsWith("occ:")) return `occ:${(p.occasion || "").toUpperCase()}` === state.tab;
   return true;
 }
+// BACK UP THE SHOEBOX (spec 2026-12-27_0647_one-click-backup). A plain link, not fetch():
+// the archive can be gigabytes, so the browser streams it to disk. A quick album check
+// first, so a backup the server would refuse becomes a sentence, not a saved error file.
+async function backupShoebox() {
+  try {
+    const r = await fetch("/api/health/album");
+    if (r.ok) {
+      const report = await r.json();
+      const gone = (report.findings || []).filter(f => f.code === "missing_original").length;
+      if (gone) return showToast("Some original photos are missing, so no backup was made. Run the album check to see which.");
+    }
+  } catch { /* the download itself will say if Reverie isn't answering */ }
+  const a = document.createElement("a");
+  a.href = "/api/backup"; a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast("Packing the shoebox. Your browser saves the backup when it's ready.");
+}
 function renderAlbum() {
   const tabs = albumTabs();
   if (!tabs.some(t => t.id === state.tab)) state.tab = "EVERYTHING";
@@ -415,6 +432,7 @@ function renderAlbum() {
       <button type="button" class="ctl tab ${state.dragging ? "drop" : ""}" id="add-photo" data-k="add-photo">+ ADD A PHOTO</button>
       <div class="tab-rule"></div>
       <button type="button" class="ctl tab ${state.byTaken ? "active" : ""}" id="by-taken" data-k="by-taken" aria-pressed="${state.byTaken}" title="Oldest first. Photos with no date from the camera come last.">SORT BY DATE TAKEN</button>
+      <button type="button" class="ctl tab" id="backup" data-k="backup" title="One zip of every photo, take and the database. Voice recordings are left out.">BACK UP THE SHOEBOX</button>
     </div>
     ${album ? `<div class="mono" style="margin:-20px var(--gutter) 26px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
       <button type="button" class="ctl" id="rename-album" data-k="rename-album">RENAME THIS ALBUM</button>
@@ -426,6 +444,7 @@ function renderAlbum() {
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
+  $("#backup").addEventListener("click", backupShoebox);
   $("#rename-album")?.addEventListener("click", () => renameAlbum(album));
   $("#remove-album")?.addEventListener("click", () => removeAlbum(album));
   $("#by-taken").addEventListener("click", async () => {

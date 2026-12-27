@@ -523,7 +523,8 @@ def test_empty_album_then_upload_adds_a_print(rv):
     page, server = rv.page, rv.server
     expect(page.locator(".wordmark")).to_have_text("Reverie.")
     expect(page.locator(".empty")).to_have_text("The tray is empty. Add a photo and watch the memory develop.")
-    expect(page.locator(".tab")).to_have_text(["EVERYTHING", "+ ADD A PHOTO", "SORT BY DATE TAKEN"])
+    expect(page.locator(".tab")).to_have_text(["EVERYTHING", "+ ADD A PHOTO", "SORT BY DATE TAKEN",
+                                               "BACK UP THE SHOEBOX"])
     expect(rv.prints).to_have_count(0)
     # the page asked this server for everything, its fonts included, and no one else for anything
     assert not rv.blocked and not rv.requests_elsewhere()

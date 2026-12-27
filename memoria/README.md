@@ -58,6 +58,7 @@ frontend/tokens.css          design tokens from the Reverie handoff (the only so
 tests/                       pytest suite: pip install -r requirements-dev.txt && python -m pytest
                              (-m "not browser" skips the Chrome end-to-end tests)
 scripts/visual_compare.py    screenshots vs the Reverie prototype -> design_checks/<date>/
+backend/backup_download.py   the page's one-click backup: album_check's copy, streamed as a zip
 scripts/album_check.py       read-only album check and verified backup (see below)
 data/                        originals, clips, database (created at runtime)
 ```
@@ -81,3 +82,5 @@ Both take the data dir from `--data`, else `MEMORIA_DATA`, else `data/`.
 - The destination must be an empty folder or an earlier backup (it holds a `BACKUP.json`), and can't be inside the data dir.
 
 To restore, stop the app and copy the backup folder back as `data/`.
+
+From the page, **BACK UP THE SHOEBOX** in the album's tab row saves the same verified copy as one zip (`GET /api/backup`), without voice recordings, which never leave the app over the web. To restore it, stop the app, unzip it into an empty folder, run `check --data` on that folder, and start the app with `MEMORIA_DATA` pointing at it (`RESTORE.txt` in the zip says the same).
