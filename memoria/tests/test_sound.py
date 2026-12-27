@@ -1429,7 +1429,9 @@ def test_add_sound_speaks_each_line_in_its_own_voice(studio, clip, monkeypatch):
     note = sound.add_sound(str(clip), occasion="Birthday", directions=DIRECTIONS, voices=VOICES,
                            on_stage=on_stage)
     assert note == {"ambience": None, "ambience_prompt": None, "voices": ["Gran, 80", "Danny"],
-                    "failed": [], "skipped": []}
+                    "failed": [], "skipped": [],
+                    # when each line began, as a share of the 5-second clip (for its subtitle)
+                    "spoken": [{"line": "Hello, my loves", "start": 0.12}, {"line": "Cheese!", "start": 0.38}]}
     assert [(c["text"], c["sample"]) for c in studio.speak_calls] == [
         ("Hello, my loves", "/voices/gran.wav"), ("Cheese!", "/voices/danny.wav")]
     assert studio.ambience_calls == []

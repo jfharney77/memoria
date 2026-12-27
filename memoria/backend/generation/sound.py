@@ -41,7 +41,8 @@ def add_sound(clip_path: str, *, occasion: str | None, scene: str = "", directio
               voices: dict | None = None, video_backend: str = "local", seconds: float = 5.0,
               seed: int | None = None, on_stage=None) -> dict | None:
     """Mux ambience and spoken lines into clip_path. Returns a note for the take's settings
-    ({"ambience", "ambience_prompt", "voices", "failed", "skipped"}), or None when there was
+    ({"ambience", "ambience_prompt", "voices", "failed", "skipped"}, and "spoken" when a line
+    was: when each began, as a fraction of the clip, for the subtitles), or None when there was
     nothing to add. on_stage may raise (a stop request); that is the only thing let through."""
     plan = planned(directions, voices or {}, video_backend)
     if plan["ambience"] == "none" and not plan["lines"]:
@@ -73,8 +74,11 @@ def add_sound(clip_path: str, *, occasion: str | None, scene: str = "", directio
                     continue
                 wav = audio.to_wav(raw, os.path.join(tmp, f"line{i}.wav"), 44100)
                 tracks.append([wav, 1.0, at])
+                began = at
                 at += audio.wav_seconds(wav) + LINE_GAP
                 note["voices"].append(item["name"])
+                note.setdefault("spoken", []).append(
+                    {"line": item["line"], "start": round(began / (seconds or 5.0), 4)})
             except Exception as exc:
                 note["failed"].append({"part": f"voice:{item['name']}",
                                        "detail": f"{type(exc).__name__}: {exc}"[:300]})
@@ -89,5 +93,6 @@ def add_sound(clip_path: str, *, occasion: str | None, scene: str = "", directio
                 if os.path.exists(mixed):
                     os.unlink(mixed)
                 note.update(ambience=None, ambience_prompt=None, voices=[])
+                note.pop("spoken", None)
                 note["failed"].append({"part": "mix", "detail": f"{type(exc).__name__}: {exc}"[:300]})
     return note
