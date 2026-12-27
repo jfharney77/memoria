@@ -46,6 +46,7 @@ backend/generation/voice.py  spoken lines in a consented voice (pluggable, off b
 backend/generation/audio.py  scene ambience backends + ffmpeg muxing (off by default)
 backend/generation/sound.py  lays ambience and lines under a finished take
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
+backend/albums.py            albums: one per photo; removing one never removes a photo
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
 frontend/tokens.css          design tokens from the Reverie handoff (the only source)

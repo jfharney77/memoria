@@ -35,6 +35,7 @@ DB_PATH = DATA / "memoria.db"
 for d in (PHOTOS_DIR, ORIGINALS_DIR, CLIPS_DIR, THUMBS_DIR, VOICES_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
+from backend import albums  # noqa: E402
 from backend.originals import OriginalsStore  # noqa: E402
 
 originals = OriginalsStore(ORIGINALS_DIR)
@@ -183,6 +184,8 @@ def init_db():
                          ("meta_checked", "INTEGER DEFAULT 0")]:
             if col not in photo_cols:
                 conn.execute(f"ALTER TABLE photos ADD COLUMN {col} {ddl}")
+        # albums (SPEC.md §4): one album per photo, none means loose in the shoebox
+        albums.migrate(conn)
         clip_cols = cols("clips")
         for col, ddl in [("era", "TEXT"), ("occasion", "TEXT"), ("scene", "TEXT"),
                          ("directions", "TEXT"), ("batch_id", "TEXT"),
@@ -1152,12 +1155,15 @@ ALBUM_ORDERS = {
 
 
 @app.get("/api/photos")
-def list_photos(order: str = "added"):
+def list_photos(order: str = "added", album: str | None = None):
+    """Every print, or one album's (album=<id>), or those in no album (album=loose)."""
     if order not in ALBUM_ORDERS:
         raise HTTPException(400, "The album can be ordered by the date added or the date taken.")
+    in_album, args = albums.filter_sql(album)
     with db() as conn:
         photos = conn.execute(
-            f"SELECT * FROM photos WHERE removed_at IS NULL ORDER BY {ALBUM_ORDERS[order]}, id"
+            f"SELECT * FROM photos WHERE removed_at IS NULL{in_album} ORDER BY {ALBUM_ORDERS[order]}, id",
+            args,
         ).fetchall()
         out = []
         deadline = time.monotonic() + THUMB_BUDGET_SECONDS
@@ -1180,6 +1186,7 @@ def list_photos(order: str = "added"):
                     "height": p["height"],
                     "caption": p["caption"],
                     "tender": bool(p["tender"]),
+                    "album_id": p["album_id"],
                     "date": _date_label(p),
                     "taken_at": p["taken_at"],
                     "date_known": p["taken_at"] is not None,
@@ -1272,9 +1279,11 @@ async def _read_capped(file: UploadFile) -> bytes:
     return b"".join(chunks)
 
 
-def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = False) -> dict:
-    """Check the bytes, store them as an immutable original, add the photo and make its
-    thumbnail. With skip_duplicate, bytes already in the album are reported, not added."""
+def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = False,
+                 album_id: str | None = None) -> dict:
+    """Check the bytes, store them as an immutable original, add the photo (to album_id,
+    if given) and make its thumbnail. With skip_duplicate, bytes already in the album are
+    reported, not added, and the photo that is there stays in whatever album it is in."""
     import hashlib
     ext = _check_photo(data, ext)
     taken_at, width, height = _photo_meta(io.BytesIO(data), ext)
@@ -1291,33 +1300,50 @@ def _store_photo(data: bytes, ext: str, caption: str, skip_duplicate: bool = Fal
         with db() as conn:
             conn.execute(
                 "INSERT INTO photos (id, filename, caption, created_at, sha256, original,"
-                " taken_at, width, height, meta_checked) VALUES (?,?,?,?,?,?,?,?,?,1)",
-                (photo_id, Path(rel).name, caption, time.time(), sha, rel, taken_at, width, height),
+                " taken_at, width, height, meta_checked, album_id) VALUES (?,?,?,?,?,?,?,?,?,1,?)",
+                (photo_id, Path(rel).name, caption, time.time(), sha, rel, taken_at, width, height,
+                 album_id),
             )
         target = _thumb_path(sha)
         made = bool(target) and (target.is_file() or _write_thumb(io.BytesIO(data), sha, ext))
         if ext in HEIF_EXTS and (view := _view_path(sha)) and not view.is_file():
             _write_thumb(io.BytesIO(data), sha, ext, view=True)
     url = f"/media/originals/{rel}"
-    return {"id": photo_id, "url": url, "sha256": sha,
+    return {"id": photo_id, "url": url, "sha256": sha, "album_id": album_id,
             "thumb": f"/media/thumbs/{_thumb_rel(sha)}" if made else url}
 
 
+def _check_album(album_id: str | None) -> str | None:
+    """The album an upload goes into, or None for loose; a 404 before anything is stored."""
+    if not album_id:
+        return None
+    with db() as conn:
+        try:
+            albums.get(conn, album_id)
+        except albums.AlbumError as e:
+            raise HTTPException(e.status, e.message) from e
+    return album_id
+
+
 @app.post("/api/photos")
-async def upload_photo(file: UploadFile = File(...), caption: str = "", again: bool = False):
-    """Add one photo. A photo whose bytes are already in the album is not added a second
-    time: the answer names the photo that is there, with `duplicate: true`. Pass
-    `again=1` to keep a second print of it on purpose (it still shares one original)."""
+async def upload_photo(file: UploadFile = File(...), caption: str = "", again: bool = False,
+                       album_id: str | None = None):
+    """Add one photo, loose or into album_id. A photo whose bytes are already in the album
+    is not added a second time: the answer names the photo that is there, with
+    `duplicate: true`, and leaves it in its own album. Pass `again=1` to keep a second
+    print of it on purpose (it still shares one original)."""
     ext = _photo_ext(file.filename)
     _check_caption(caption)
+    album_id = _check_album(album_id)
     data = await _read_capped(file)
-    stored = await run_in_threadpool(_store_photo, data, ext, caption, not again)
+    stored = await run_in_threadpool(_store_photo, data, ext, caption, not again, album_id)
     if "duplicate_of" in stored:
         with db() as conn:
             p = conn.execute("SELECT * FROM photos WHERE id=?", (stored["duplicate_of"],)).fetchone()
         return {"id": p["id"], "url": _photo_url(p), "sha256": p["sha256"], "duplicate": True,
-                "caption": p["caption"]}
-    return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"], "duplicate": False}
+                "caption": p["caption"], "album_id": p["album_id"]}
+    return {"id": stored["id"], "url": stored["url"], "sha256": stored["sha256"], "duplicate": False,
+            "album_id": album_id}
 
 
 class PhotoEdit(BaseModel):
@@ -1341,9 +1367,10 @@ def edit_photo(photo_id: str, req: PhotoEdit):
 @app.post("/api/photos/bulk")
 async def upload_photos(request: Request):
     """Add several photos at once: multipart field `files` (repeated), optional `caption`
-    shared by all of them. Each file gets the same checks as a single upload; one bad file
-    is skipped with a reason and never costs the rest. A photo already in the album is
-    reported as a duplicate and not added again."""
+    shared by all of them, optional `album_id` they all go into (form field or query).
+    Each file gets the same checks as a single upload; one bad file is skipped with a
+    reason and never costs the rest. A photo already in the album is reported as a
+    duplicate and not added again (nor moved into this album)."""
     too_many = HTTPException(400, f"That's more photos than Reverie can take in one go. "
                                   f"Add up to {MAX_BULK_FILES} at a time.")
     declared = request.headers.get("content-length", "")
@@ -1359,6 +1386,8 @@ async def upload_photos(request: Request):
         caption = form.get("caption") or request.query_params.get("caption") or ""
         caption = caption if isinstance(caption, str) else ""
         _check_caption(caption)
+        album_id = form.get("album_id") or request.query_params.get("album_id") or None
+        album_id = _check_album(album_id if isinstance(album_id, str) else None)
         files = form.getlist("files")
         if not files:
             raise HTTPException(400, "No photos arrived. Choose the photos and try again.")
@@ -1372,7 +1401,7 @@ async def upload_photos(request: Request):
                     raise HTTPException(400, NOT_A_PHOTO)
                 ext = _photo_ext(f.filename)
                 data = await _read_capped(f)
-                stored = await run_in_threadpool(_store_photo, data, ext, caption, True)
+                stored = await run_in_threadpool(_store_photo, data, ext, caption, True, album_id)
                 del data
             except HTTPException as exc:
                 skipped.append({"filename": name, "reason": str(exc.detail)})
@@ -2052,6 +2081,56 @@ def remove_voice(voice_id: str):
         conn.execute("DELETE FROM voices WHERE id=?", (voice_id,))
     (VOICES_DIR / Path(row["filename"]).name).unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ albums
+# Hand-made collections, one per photo (backend/albums.py holds the rules). Removing an
+# album never removes a photo; its prints go back to being loose in the shoebox.
+
+
+class AlbumName(BaseModel):
+    name: str
+
+
+class AlbumChoice(BaseModel):
+    album_id: str | None = None  # None = loose in the shoebox
+
+
+def _album_call(fn, *args):
+    with db() as conn:
+        try:
+            return fn(conn, *args)
+        except albums.AlbumError as e:
+            raise HTTPException(e.status, e.message) from e
+
+
+@app.get("/api/albums")
+def list_albums():
+    with db() as conn:
+        rows = albums.listing(conn)
+    return [{"id": a["id"], "name": a["name"], "count": a["count"],
+             "cover_url": _thumb_url(a["cover"]) if a["cover"] else None} for a in rows]
+
+
+@app.post("/api/albums")
+def create_album(req: AlbumName):
+    return _album_call(albums.create, req.name)
+
+
+@app.patch("/api/albums/{album_id}")
+def rename_album(album_id: str, req: AlbumName):
+    return _album_call(albums.rename, album_id, req.name)
+
+
+@app.delete("/api/albums/{album_id}")
+def delete_album(album_id: str):
+    return {"ok": True, "photos_loosened": _album_call(albums.remove, album_id)}
+
+
+@app.put("/api/photos/{photo_id}/album")
+def set_photo_album(photo_id: str, req: AlbumChoice):
+    _album_call(albums.assign, photo_id, req.album_id)
+    return {"ok": True, "album_id": req.album_id}
 
 
 # ------------------------------------------------------------- album health

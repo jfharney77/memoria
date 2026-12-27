@@ -723,7 +723,7 @@ def test_bulk_import_adds_the_good_files_and_explains_the_rest(app_module, clien
     ]
     assert photo_count(app_module) == before + 3
     for added, blob, ext in zip(body["added"], (jpg, png, webp), (".jpg", ".png", ".webp")):
-        assert set(added) == {"id", "url", "thumb", "sha256", "filename"}
+        assert set(added) == {"id", "url", "thumb", "sha256", "filename", "album_id"}
         sha = hashlib.sha256(blob).hexdigest()
         assert added["sha256"] == sha
         assert added["url"] == f"/media/originals/{sha[:2]}/{sha}{ext}"
