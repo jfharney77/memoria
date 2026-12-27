@@ -411,7 +411,7 @@ def test_batch_lists_takes_in_creation_order(client, photo):
     for t in body["takes"]:
         assert set(t) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
                          "stalled", "error", "settings",
-                          "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
+                          "url", "prompt", "era", "occasion", "batch_id", "kept", "subtitles", "recipe"}
         assert t["status"] == "queued" and t["url"] is None and t["kept"] is False
         assert t["stalled"] is False
 
@@ -566,7 +566,7 @@ def test_clip_detail_shape_and_url_only_once_done(app_module, client, photo, gen
     clip = client.get(f"/api/clips/{cid}").json()
     assert set(clip) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
                          "stalled", "error", "settings",
-                         "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
+                         "url", "prompt", "era", "occasion", "batch_id", "kept", "subtitles", "recipe"}
     assert clip["id"] == cid and clip["status"] == "queued" and clip["url"] is None
     assert clip["eta_seconds"] is not None and clip["kept"] is False
     assert clip["prompt"] == row["prompt"]
