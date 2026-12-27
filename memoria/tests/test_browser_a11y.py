@@ -736,6 +736,8 @@ def test_adding_several_photos_with_the_keyboard_only(rv):
     page.keyboard.press("Tab")
     expect_focus(page, "by-taken")
     page.keyboard.press("Tab")
+    expect_focus(page, "backup")
+    page.keyboard.press("Tab")
     assert focus_key(page).startswith("print:")
 
 
