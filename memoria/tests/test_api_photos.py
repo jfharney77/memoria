@@ -357,7 +357,7 @@ def test_kept_clip_shape_in_album(app_module, client, fake_video):
     kept = listed(client, photo["id"])["kept_clip"]
     assert set(kept) == {"id", "status", "progress", "eta_seconds", "eta_basis", "eta_load_seconds",
                          "stalled", "error", "settings",
-                         "url", "prompt", "era", "occasion", "batch_id", "kept", "recipe"}
+                         "url", "prompt", "era", "occasion", "batch_id", "kept", "subtitles", "recipe"}
     assert kept["stalled"] is False
     assert kept["id"] == batch["clip_id"] and kept["kept"] is True
     assert kept["status"] == "done" and kept["error"] is None
