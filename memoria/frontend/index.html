@@ -229,7 +229,7 @@ const TAPES = [{left:"50%", rot:2}, null, {left:"38%", rot:-3}, null, null, {lef
 function readPref(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function writePref(k, v) { try { localStorage.setItem(k, v); } catch {} }
 const state = {
-  screen: "album", tab: "EVERYTHING", photos: [],
+  screen: "album", tab: "EVERYTHING", photos: [], albums: [],
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
@@ -249,7 +249,11 @@ async function api(path, opts) {
   }
   return r.json();
 }
-async function refreshPhotos() { state.photos = await api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"); }
+async function refreshPhotos() {
+  const [photos, albums] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
+    api("/api/albums").catch(() => state.albums)]);
+  state.photos = photos; state.albums = albums;
+}
 
 /* ---------------- helpers ---------------- */
 // The whole photo as a browser can show it: a HEIC comes with a JPEG view copy.
@@ -380,27 +384,41 @@ function followSubtitles(vid, t) {
 }
 
 /* ================= The Attic (album) ================= */
+// Tabs: EVERYTHING, then one per album (hand-made), then one per occasion found on a print.
+// A tab's id says what it filters by, so an album and an occasion can share a name.
 function albumTabs() {
   const occ = [...new Set(state.photos.map(p => p.occasion).filter(Boolean))];
-  return ["EVERYTHING", ...occ.map(o => o.toUpperCase())];
+  return [{id: "EVERYTHING", label: "EVERYTHING"},
+    ...state.albums.map(a => ({id: `album:${a.id}`, label: a.name.toUpperCase()})),
+    ...occ.map(o => ({id: `occ:${o.toUpperCase()}`, label: o.toUpperCase()}))];
+}
+function activeAlbum() {
+  return state.tab.startsWith("album:") ? state.albums.find(a => `album:${a.id}` === state.tab) || null : null;
+}
+function inTab(p) {
+  if (state.tab.startsWith("album:")) return `album:${p.album_id}` === state.tab;
+  if (state.tab.startsWith("occ:")) return `occ:${(p.occasion || "").toUpperCase()}` === state.tab;
+  return true;
 }
 function renderAlbum() {
   const tabs = albumTabs();
-  if (!tabs.includes(state.tab)) state.tab = "EVERYTHING";
-  const prints = state.photos.filter(p =>
-    state.tab === "EVERYTHING" || (p.occasion || "").toUpperCase() === state.tab);
+  if (!tabs.some(t => t.id === state.tab)) state.tab = "EVERYTHING";
+  const prints = state.photos.filter(inTab), album = activeAlbum();
   document.title = "Reverie — the shoebox from the attic";
   keepFocus(() => { $("#app").innerHTML = `
     <header class="attic-header" tabindex="-1" data-k="top">
       <h1 class="hx wordmark">Reverie<span>.</span></h1>
       <div class="tagline">the shoebox from the attic</div>
     </header>
-    <div class="tab-row" role="group" aria-label="Occasions">
-      ${tabs.map(t => `<button type="button" class="ctl tab ${t === state.tab ? "active" : ""}" data-tab="${esc(t)}" data-k="tab:${esc(t)}" aria-pressed="${t === state.tab}">${esc(t)}</button>`).join("")}
+    <div class="tab-row" role="group" aria-label="Albums and occasions">
+      ${tabs.map(t => `<button type="button" class="ctl tab ${t.id === state.tab ? "active" : ""}" data-tab="${esc(t.id)}" data-k="tab:${esc(t.id)}" aria-pressed="${t.id === state.tab}">${esc(t.label)}</button>`).join("")}
       <button type="button" class="ctl tab ${state.dragging ? "drop" : ""}" id="add-photo" data-k="add-photo">+ ADD A PHOTO</button>
       <div class="tab-rule"></div>
       <button type="button" class="ctl tab ${state.byTaken ? "active" : ""}" id="by-taken" data-k="by-taken" aria-pressed="${state.byTaken}" title="Oldest first. Photos with no date from the camera come last.">SORT BY DATE TAKEN</button>
     </div>
+    ${album ? `<div class="mono" style="margin:-20px var(--gutter) 26px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
+      <button type="button" class="ctl" id="rename-album" data-k="rename-album">RENAME THIS ALBUM</button>
+      <button type="button" class="ctl" id="remove-album" data-k="remove-album">REMOVE THIS ALBUM</button></div>` : ""}
     <div class="grid">
       ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
         : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
@@ -408,6 +426,8 @@ function renderAlbum() {
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
+  $("#rename-album")?.addEventListener("click", () => renameAlbum(album));
+  $("#remove-album")?.addEventListener("click", () => removeAlbum(album));
   $("#by-taken").addEventListener("click", async () => {
     state.byTaken = !state.byTaken;
     writePref("reverie.order", state.byTaken ? "taken" : "added");
@@ -562,6 +582,7 @@ function renderDirect() {
 ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data-k="hear-kept">PLAY WITH SOUND</button>` : ""}
             <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
             <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
+          <button type="button" class="ctl" id="photo-album" data-k="photo-album">${esc(albumLabel(p))}</button>
           <button type="button" class="ctl" id="remove-photo" data-k="remove-photo">REMOVE FROM THE SHOEBOX</button>
         </div>
       </div>
@@ -651,6 +672,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   pick("takes", "takesN", Number); pick("seconds", "seconds", Number); pick("size", "size", String);
   $("#imagine").addEventListener("click", () => imagine());
   $("#remove-photo").addEventListener("click", removePhoto);
+  $("#photo-album").addEventListener("click", chooseAlbum);
   $("#discard-kept")?.addEventListener("click", discardKept);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#save-copy")?.addEventListener("click", saveCopy);
@@ -788,6 +810,85 @@ async function removePhoto() {
       body: JSON.stringify({photo_ids: res.pending_photo_ids, confirm_count: n})});
     showToast(`${word[0].toUpperCase() + word.slice(1)} deleted for good.`);
   } catch (err) { showToast("The original was kept: " + err.message); }
+}
+/* ================= albums ================= */
+// One album per print; removing an album only makes its prints loose again.
+function albumLabel(p) {
+  const a = state.albums.find(x => x.id === p.album_id);
+  return a ? `ALBUM: ${a.name.toUpperCase()}` : "PUT IN AN ALBUM";
+}
+const JSON_HEADERS = {"Content-Type": "application/json"};
+async function chooseAlbum() {
+  const p = state.photo;
+  const chip = (val, label, on) => `<button type="button" class="ctl chip ${on ? "on" : ""}" data-val="${esc(val)}" aria-pressed="${on}" ${on ? "data-first" : ""}>${esc(label)}</button>`;
+  const choice = await quietModal(`
+    <h2 class="hx modal-title">Which album does this print belong in?</h2>
+    <div role="group" aria-label="Albums" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+      ${state.albums.map(a => chip(`__album__:${a.id}`, a.name, a.id === p.album_id)).join("")}
+      ${chip("__loose__", "Loose in the shoebox", !p.album_id)}
+    </div>
+    <input type="text" id="modal-input" maxlength="60" placeholder="or name a new album, e.g. Summers" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button type="button" class="keep-btn ready" data-val="__input__">Start a new album</button>
+      <button type="button" class="secondary" data-val="__cancel__">Cancel</button>
+    </div>`, false, {back: "photo-album"});
+  if (choice === null || !choice.trim() || state.photo !== p) return;
+  let albumId = null;
+  try {
+    if (choice.startsWith("__album__:")) albumId = choice.slice("__album__:".length);
+    else if (choice !== "__loose__") {
+      const same = state.albums.find(a => a.name.toLowerCase() === choice.trim().replace(/\s+/g, " ").toLowerCase());
+      albumId = same ? same.id : (await api("/api/albums", {method: "POST", headers: JSON_HEADERS,
+        body: JSON.stringify({name: choice})})).id;
+    }
+    await api(`/api/photos/${p.id}/album`, {method: "PUT", headers: JSON_HEADERS,
+      body: JSON.stringify({album_id: albumId})});
+  } catch (err) {
+    return showToast(err instanceof TypeError ? `The album wasn't changed. ${CANT_REACH}` : "The album wasn't changed: " + err.message);
+  }
+  p.album_id = albumId;
+  await refreshPhotos().catch(() => {});
+  const a = state.albums.find(x => x.id === albumId);
+  showToast(a ? `Put in ${a.name}.` : "Back to being loose in the shoebox.");
+  if (state.screen === "direct" && state.photo === p) renderDirect();
+}
+async function renameAlbum(a) {
+  if (!a) return;
+  const name = await quietModal(`
+    <h2 class="hx modal-title">Rename this album</h2>
+    <input type="text" id="modal-input" maxlength="60" value="${esc(a.name)}" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button type="button" class="keep-btn ready" data-val="__input__">Rename</button>
+      <button type="button" class="secondary" data-val="__cancel__">Cancel</button>
+    </div>`, false, {back: "rename-album"});
+  if (name === null || !name.trim() || name.trim() === a.name) return;
+  try {
+    await api(`/api/albums/${a.id}`, {method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({name})});
+  } catch (err) {
+    return showToast(err instanceof TypeError ? `The album wasn't renamed. ${CANT_REACH}` : "The album wasn't renamed: " + err.message);
+  }
+  await refreshPhotos().catch(() => {});
+  if (state.screen === "album") renderAlbum();
+}
+async function removeAlbum(a) {
+  if (!a) return;
+  const ok = await quietModal(`
+    <h2 class="hx modal-title">Remove the album ${esc(a.name)}?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      ${a.count === 1 ? "Its print stays" : a.count ? `Its ${a.count} prints stay` : "Its prints, if any, stay"} in the shoebox, loose. Nothing else is removed.</div>
+    <div style="display:flex;gap:12px">
+      <button type="button" class="secondary" data-val="remove">Remove the album</button>
+      <button type="button" class="keep-btn ready" data-val="" data-first>Keep it</button>
+    </div>`, false, {back: "remove-album"});
+  if (ok !== "remove") return;
+  try { await api(`/api/albums/${a.id}`, {method: "DELETE"}); }
+  catch (err) {
+    return showToast(err instanceof TypeError ? `The album wasn't removed. ${CANT_REACH}` : "The album wasn't removed: " + err.message);
+  }
+  state.tab = "EVERYTHING";
+  await refreshPhotos().catch(() => {});
+  if (state.screen === "album") { renderAlbum(); focusKey("tab:EVERYTHING", "top"); }
+  showToast("Removed the album. Its prints are loose in the shoebox.");
 }
 function faceBox(f, i) {
   const on = state.tapped.includes(i);
@@ -1238,8 +1339,10 @@ async function addOne(file) {
   if (caption === null) return;
   const fd = new FormData();
   fd.append("file", file);
+  const album = activeAlbum();  // a photo added inside an album tab goes into that album
   try {
-    const res = await api(`/api/photos?caption=${encodeURIComponent(caption || "")}`, {method: "POST", body: fd});
+    const res = await api(`/api/photos?caption=${encodeURIComponent(caption || "")}${album ? `&album_id=${encodeURIComponent(album.id)}` : ""}`,
+      {method: "POST", body: fd});
     await refreshPhotos(); renderAlbum();
     if (res.duplicate) showToast("That photo is already in the shoebox, so it wasn't added again.");
   } catch (err) {
@@ -1272,6 +1375,7 @@ async function addMany(files, unusable) {
     if (caption === null) return;
   }
   state.adding = true;
+  const album = activeAlbum();  // every photo added inside an album tab goes into that album
   let added = 0, already = 0, sent = 0, stopped = "";
   const skipped = [...unusable];
   // Progress is said on the album only; another screen is left alone until the summary.
@@ -1282,6 +1386,7 @@ async function addMany(files, unusable) {
       const fd = new FormData();
       for (const f of chunk) fd.append("files", f, f.name);
       fd.append("caption", caption.trim());
+      if (album) fd.append("album_id", album.id);
       let res;
       try { res = await api("/api/photos/bulk", {method: "POST", body: fd}); }
       catch (err) {   // what was added stays; the rest was never taken in
@@ -1360,8 +1465,8 @@ document.addEventListener("drop", e => {
   renderAlbum();
   setInterval(async () => {  // quiet refresh keeps DEVELOPING badges honest
     if (state.screen === "album" && !state.developing) {
-      const before = JSON.stringify(state.photos);
-      try { await refreshPhotos(); if (JSON.stringify(state.photos) !== before) renderAlbum(); } catch {}
+      const before = JSON.stringify([state.photos, state.albums]);
+      try { await refreshPhotos(); if (JSON.stringify([state.photos, state.albums]) !== before) renderAlbum(); } catch {}
     }
   }, 15000);
 })();

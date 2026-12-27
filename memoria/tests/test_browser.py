@@ -1127,7 +1127,7 @@ def test_keep_a_take_and_the_print_goes_live(rv):
 
     # the occasion becomes an album tab that filters the tray
     expect(page.locator(".tab[data-tab]")).to_have_text(["EVERYTHING", "BIRTHDAY"])
-    page.locator('.tab[data-tab="BIRTHDAY"]').click()
+    page.locator('.tab[data-tab="occ:BIRTHDAY"]').click()
     expect(page.locator(".tab.active")).to_have_text("BIRTHDAY")
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(pid)).to_be_visible()
@@ -2362,7 +2362,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
     link = page.locator("#save-copy")
     expect(link).to_have_text("SAVE A COPY")
     expect(page.locator("#kept-recipe ~ button")).to_have_text(
-        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "REMOVE FROM THE SHOEBOX"])
+        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
     link.click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Save a copy")

@@ -48,7 +48,7 @@ CREATE TABLE clips (
 );
 """
 LATER_PHOTO_COLUMNS = {"tender", "sha256", "original", "removed_at",
-                       "taken_at", "width", "height", "meta_checked"}
+                       "taken_at", "width", "height", "meta_checked", "album_id"}
 LATER_CLIP_COLUMNS = {"era", "occasion", "scene", "directions", "batch_id", "kept", "progress",
                       "started_at", "finished_at", "error_detail", "peak_vram_gb", "settings",
                       "last_progress_at", "final_prompt", "negative_prompt", "seed", "source_clip_id",
@@ -181,10 +181,11 @@ def test_migration_adds_every_later_column(old_install, tmp_path):
     assert LATER_PHOTO_COLUMNS <= columns(data, "photos")
     assert LATER_CLIP_COLUMNS <= columns(data, "clips")
     assert columns(data, "faces") == {"photo_id", "idx", "name", "l", "t", "w", "h"}
+    assert columns(data, "albums") == {"id", "name", "created_at"}
     # and the result has the same columns as a brand-new install
     fresh = tmp_path / "fresh"
     start_app(fresh)
-    for table in ("photos", "clips", "faces"):
+    for table in ("photos", "clips", "faces", "albums"):
         assert columns(data, table) == columns(fresh, table), table
 
 
@@ -211,7 +212,7 @@ def test_migration_keeps_the_existing_data(old_install):
 
 def test_migrated_rows_get_sensible_defaults(old_install):
     for p in old_install["first"]["db"]["photos"]:
-        assert p["tender"] == 0 and p["removed_at"] is None
+        assert p["tender"] == 0 and p["removed_at"] is None and p["album_id"] is None
     for c in old_install["first"]["db"]["clips"]:
         assert c["kept"] == 0
         for col in ("era", "occasion", "scene", "directions", "batch_id", "progress", "started_at",
@@ -499,6 +500,6 @@ def test_first_start_on_an_empty_directory(tmp_path):
     assert probe["photos"] == [] and probe["orphaned"] == []
     for sub in ("photos", "originals", "clips", "thumbs", "voices"):
         assert (data / sub).is_dir()
-    assert dump(data) == {"clips": [], "faces": [], "photos": [], "voices": []}
+    assert dump(data) == {"albums": [], "clips": [], "faces": [], "photos": [], "voices": []}
     assert start_app(data)["photos"] == []
-    assert dump(data) == {"clips": [], "faces": [], "photos": [], "voices": []}
+    assert dump(data) == {"albums": [], "clips": [], "faces": [], "photos": [], "voices": []}

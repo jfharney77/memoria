@@ -599,7 +599,7 @@ def test_every_control_has_a_name_on_every_screen(rv):
     assert len(prints) == 1 and prints[0].endswith(", live")
     assert rv.print_(pid).locator("video").get_attribute("aria-label") == "Live imagining of the year of the train set"
     expect(page.locator('.tab[data-tab="EVERYTHING"]')).to_have_attribute("aria-pressed", "true")
-    expect(page.locator('.tab[data-tab="CHRISTMAS MORNING"]')).to_have_attribute("aria-pressed", "false")
+    expect(page.locator('.tab[data-tab="occ:CHRISTMAS MORNING"]')).to_have_attribute("aria-pressed", "false")
     rv.open(pid)
     audit(page, ["HOW THIS WAS MADE", "DISCARD THE LIVE IMAGINING", "REMOVE FROM THE SHOEBOX"])
 

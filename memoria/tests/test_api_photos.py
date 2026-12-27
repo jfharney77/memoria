@@ -121,7 +121,8 @@ def test_upload_accepts_photo_extensions(app_module, client, name, stored_ext):
     r = post_photo(client, data, name)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"id", "url", "sha256", "duplicate"} and body["duplicate"] is False
+    assert set(body) == {"id", "url", "sha256", "duplicate", "album_id"} and body["duplicate"] is False
+    assert body["album_id"] is None  # loose in the shoebox
     row = photo_row(app_module, body["id"])
     assert row["original"].endswith(stored_ext)
     assert body["url"] == f"/media/originals/{row['original']}"
@@ -199,7 +200,7 @@ def test_the_same_photo_twice_is_not_stored_twice(app_module, client):
         before = conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
     b = new_photo(client, data, "renamed.png", caption="second")
     assert b == {"id": a["id"], "url": a["url"], "sha256": a["sha256"], "duplicate": True,
-                 "caption": "first"}
+                 "caption": "first", "album_id": None}
     with app_module.db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0] == before
     assert photo_row(app_module, a["id"])["caption"] == "first"  # the first one is left as it was
@@ -276,7 +277,8 @@ def test_photo_without_a_clip_is_just_a_photo(client):
     photo = new_photo(client, caption="plain")
     entry = listed(client, photo["id"])
     assert set(entry) == {"id", "url", "thumb", "width", "height", "caption", "tender", "date",
-                          "taken_at", "date_known", "kept_clip", "developing", "occasion", "clip", "view"}
+                          "taken_at", "date_known", "kept_clip", "developing", "occasion", "clip", "view",
+                          "album_id"}
     assert entry["view"] == entry["url"]  # a JPEG is shown as itself
     assert entry["url"] == photo["url"]
     assert entry["caption"] == "plain"

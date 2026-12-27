@@ -723,7 +723,7 @@ def test_bulk_import_adds_the_good_files_and_explains_the_rest(app_module, clien
     ]
     assert photo_count(app_module) == before + 3
     for added, blob, ext in zip(body["added"], (jpg, png, webp), (".jpg", ".png", ".webp")):
-        assert set(added) == {"id", "url", "thumb", "sha256", "filename"}
+        assert set(added) == {"id", "url", "thumb", "sha256", "filename", "album_id"}
         sha = hashlib.sha256(blob).hexdigest()
         assert added["sha256"] == sha
         assert added["url"] == f"/media/originals/{sha[:2]}/{sha}{ext}"
@@ -941,9 +941,9 @@ def test_bulk_import_holds_one_photo_at_a_time(app_module, client, monkeypatch):
         events.append(("read", f.filename))
         return await real_read(f)
 
-    def store(data, ext, caption, skip_duplicate=False):
+    def store(data, ext, caption, skip_duplicate=False, album_id=None):
         events.append(("store", skip_duplicate))
-        return real_store(data, ext, caption, skip_duplicate)
+        return real_store(data, ext, caption, skip_duplicate, album_id)
 
     monkeypatch.setattr(app_module, "_read_capped", read)
     monkeypatch.setattr(app_module, "_store_photo", store)
