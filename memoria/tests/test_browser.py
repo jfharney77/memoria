@@ -923,6 +923,53 @@ def test_tapping_faces_directs_people(rv):
         'Person 1 looks up and waves. Person 1 says "Merry Christmas". The tree lights blink. ')
 
 
+def test_what_people_say_is_subtitled(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("christmas morning")
+    server.seed_faces(pid, [{"name": "Mom", "l": 10, "t": 15, "w": 16, "h": 22},
+                            {"name": "Danny, 7", "l": 42, "t": 20, "w": 16, "h": 22}])
+    rv.open(pid)
+    for i, line in enumerate(["Merry <b>Christmas</b>", "Is it for me?"]):
+        page.locator(".face").nth(i).click()
+        page.locator(".person-card").nth(i).locator('[data-dir-field="line"]').fill(line)
+    rv.imagine()
+    rv.wait_takes(1)
+
+    # over the take, in step with the picture: one line, then the other, then round again
+    line = rv.takes.locator(".subtitle span")
+    seek = "(v, t) => { v.pause(); v.currentTime = t * v.duration; }"
+    video = rv.takes.locator("video")
+    expect(line).to_be_visible()
+    expect(line).to_have_text("Merry <b>Christmas</b>")   # what was typed, as text
+    page.wait_for_function("() => document.querySelector('.take video').duration > 0")
+    video.evaluate(seek, 0.75)
+    expect(line).to_have_text("Is it for me?")
+    video.evaluate(seek, 0.1)
+    expect(line).to_have_text("Merry <b>Christmas</b>")
+
+    page.locator("[data-recipe]").click()
+    assert rv.recipe()["SUBTITLE"] == "Merry <b>Christmas</b>\nIs it for me?"
+    rv.modal_button("Close").click()
+
+    # on the print, only while the clip plays
+    page.locator(".take-choose").click()
+    page.locator("#keep").click()
+    printed = rv.print_(pid).locator(".subtitle")
+    expect(printed).to_have_count(1)
+    page.mouse.move(2, 2)
+    page.evaluate("document.activeElement.blur()")
+    expect(printed).to_be_hidden()
+    rv.print_(pid).hover()
+    expect(printed).to_be_visible()
+
+
+def test_a_take_with_nobody_speaking_has_no_subtitle(rv):
+    rv.make_takes(rv.upload("a quiet one"))
+    expect(rv.page.locator(".subtitle")).to_have_count(0)
+    rv.page.locator("[data-recipe]").click()
+    assert "SUBTITLE" not in rv.recipe()
+
+
 # ------------------------------------------------------------------ pre-flight
 
 
@@ -1081,7 +1128,7 @@ def test_keep_a_take_and_the_print_goes_live(rv):
 
     # the occasion becomes an album tab that filters the tray
     expect(page.locator(".tab[data-tab]")).to_have_text(["EVERYTHING", "BIRTHDAY"])
-    page.locator('.tab[data-tab="BIRTHDAY"]').click()
+    page.locator('.tab[data-tab="occ:BIRTHDAY"]').click()
     expect(page.locator(".tab.active")).to_have_text("BIRTHDAY")
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(pid)).to_be_visible()
@@ -2316,7 +2363,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
     link = page.locator("#save-copy")
     expect(link).to_have_text("SAVE A COPY")
     expect(page.locator("#kept-recipe ~ button")).to_have_text(
-        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "REMOVE FROM THE SHOEBOX"])
+        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
     link.click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Save a copy")

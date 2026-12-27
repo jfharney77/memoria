@@ -8,8 +8,11 @@ An imagining is not footage, and the copy says so in two places:
 - on the picture: a small line, "imagined from a photograph", in the lower corner for the
   whole clip. On by default for MP4 and always on for GIF, which has no metadata anyone reads.
 
-The stored clip is only ever read. Without the visible line the MP4 is a stream copy; with
-it the picture is re-encoded (H.264, yuv420p, faststart) and the sound is copied.
+Any line a person was directed to say is drawn in too (subtitles.py), above the small line,
+because a copy has no page to show it.
+
+The stored clip is only ever read. With nothing to draw the MP4 is a stream copy; otherwise
+the picture is re-encoded (H.264, yuv420p, faststart) and the sound is copied.
 
 The line is drawn with Pillow into a transparent PNG and laid on with ffmpeg's overlay
 filter, because the ffmpeg build this app can count on (imageio-ffmpeg's static one) has no
@@ -24,6 +27,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 
+from backend.generation import audio, subtitles
 from backend.generation.audio import AI_LABEL
 from backend.generation.style import _ffmpeg_exe
 
@@ -159,23 +163,57 @@ def _metadata(title: str, comment: str, made_on: str) -> list[str]:
     return args
 
 
-def export_mp4(src: str, out_path: str, *, title: str = "", made_on: str = "", mark: bool = True) -> str:
-    """Write a labelled MP4 copy of src to out_path. src is only read."""
+def _overlays(src: str, width: int, height: int, mark: bool, cues, tmp: str) -> list[tuple[str, str]]:
+    """What is laid over a picture of this size: [(png, overlay options)]. The visible line
+    sits in the lower-right corner and each subtitle, centred, just above where that goes."""
+    laid = []
+    lift = max(4, round(min(width, height) * 0.034))
+    if mark:
+        png = os.path.join(tmp, "mark.png")
+        mw, mh, margin = mark_image(width, height, png)
+        laid.append((png, f"x={max(width - mw - margin, 0)}:y={max(height - mh - margin, 0)}"))
+        lift = margin + mh
+    # A line on its own is up throughout; only lines that take turns need the clip's length.
+    length = audio.media_seconds(src) if len(cues) > 1 else None
+    for i, cue in enumerate(cues):
+        png = os.path.join(tmp, f"line{i}.png")
+        size = subtitles.draw(cue["text"], width, height, png)
+        if not size:
+            continue
+        when = [f"gte(t,{cue['start'] * length:.3f})"] if cue["start"] > 0 else []
+        when += [f"lt(t,{cue['end'] * length:.3f})"] if cue["end"] < 1 else []
+        place = f"x={(width - size[0]) // 2}:y={max(height - size[1] - lift, 0)}"
+        laid.append((png, place + (f":enable='{'*'.join(when)}'" if when else "")))
+    return laid
+
+
+def _lay(laid: list[tuple[str, str]], first: str) -> tuple[list[str], str, str]:
+    """(ffmpeg inputs, filter steps, last label) that lay each picture over [first] in turn."""
+    inputs, steps, last = [], "", first
+    for i, (png, place) in enumerate(laid, start=1):
+        inputs += ["-i", png]
+        steps += f"[{last}][{i}:v:0]overlay={place}:format=auto[o{i}];"
+        last = f"o{i}"
+    return inputs, steps, last
+
+
+def export_mp4(src: str, out_path: str, *, title: str = "", made_on: str = "", mark: bool = True,
+               cues=()) -> str:
+    """Write a labelled MP4 copy of src to out_path, with its subtitles (subtitles.cues)
+    drawn in. src is only read."""
     exe = _ffmpeg_exe()
     if not exe:
         raise Unavailable("ffmpeg is not available, so a copy can't be made")
     meta = _metadata(title, label(made_on), made_on)
-    if not mark:  # nothing drawn on it: the picture and sound are copied as they are
-        _run([exe, "-nostdin", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a?", "-c", "copy",
-              *meta, "-movflags", "+faststart", "-f", "mp4", out_path])
-        return out_path
-    width, height = video_size(src)
     with tempfile.TemporaryDirectory(prefix="reverie-mark-") as tmp:
-        png = os.path.join(tmp, "mark.png")
-        mw, mh, margin = mark_image(width, height, png)
-        chain = (f"[0:v:0][1:v:0]overlay=x={max(width - mw - margin, 0)}:y={max(height - mh - margin, 0)}"
-                 ":format=auto,pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p[v]")
-        _run([exe, "-nostdin", "-y", "-i", src, "-i", png, "-filter_complex", chain,
+        laid = _overlays(src, *video_size(src), mark, cues, tmp) if mark or cues else []
+        if not laid:  # nothing drawn on it: the picture and sound are copied as they are
+            _run([exe, "-nostdin", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a?", "-c", "copy",
+                  *meta, "-movflags", "+faststart", "-f", "mp4", out_path])
+            return out_path
+        inputs, steps, last = _lay(laid, "0:v:0")
+        chain = f"{steps}[{last}]pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p[v]"
+        _run([exe, "-nostdin", "-y", "-i", src, *inputs, "-filter_complex", chain,
               "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
               "-pix_fmt", "yuv420p", "-c:a", "copy", *meta, "-movflags", "+faststart",
               "-f", "mp4", out_path])
@@ -187,20 +225,18 @@ def gif_size(width: int, height: int) -> tuple[int, int]:
     return w, max(1, round(height * w / width))
 
 
-def export_gif(src: str, out_path: str, *, made_on: str = "") -> str:
+def export_gif(src: str, out_path: str, *, made_on: str = "", cues=()) -> str:
     """Write a looping GIF of src to out_path: at most 480 px wide, 12 frames a second, its
-    own palette, and always the visible line. src is only read."""
+    own palette, its subtitles, and always the visible line. src is only read."""
     exe = _ffmpeg_exe()
     if not exe:
         raise Unavailable("ffmpeg is not available, so a copy can't be made")
     w, h = gif_size(*video_size(src))
     with tempfile.TemporaryDirectory(prefix="reverie-mark-") as tmp:
-        png = os.path.join(tmp, "mark.png")
-        mw, mh, margin = mark_image(w, h, png)
-        chain = (f"[0:v:0]fps={GIF_FPS},scale={w}:{h}:flags=lanczos[s];"
-                 f"[s][1:v:0]overlay=x={max(w - mw - margin, 0)}:y={max(h - mh - margin, 0)}:format=auto[m];"
-                 "[m]split[a][b];[a]palettegen=stats_mode=diff[p];"
+        inputs, steps, last = _lay(_overlays(src, w, h, True, cues, tmp), "s")
+        chain = (f"[0:v:0]fps={GIF_FPS},scale={w}:{h}:flags=lanczos[s];{steps}"
+                 f"[{last}]split[a][b];[a]palettegen=stats_mode=diff[p];"
                  "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle")
-        _run([exe, "-nostdin", "-y", "-i", src, "-i", png, "-filter_complex", chain,
+        _run([exe, "-nostdin", "-y", "-i", src, *inputs, "-filter_complex", chain,
               "-metadata", f"comment={label(made_on)}", "-loop", "0", "-f", "gif", out_path])
     return out_path
