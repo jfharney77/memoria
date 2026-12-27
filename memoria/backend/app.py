@@ -2060,14 +2060,37 @@ def remove_voice(voice_id: str):
 def album_health(full: bool = False):
     """The report of `python scripts/album_check.py check`, from that same code. Reads
     only. Hashing every original is slow on a big album, so it happens only with ?full=1."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("album_check", ROOT / "scripts" / "album_check.py")
-    tool = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(tool)  # loaded on request: nothing is added to startup
+    from backend import backup_download
+    tool = backup_download.load_tool()  # loaded on request: nothing is added to startup
     try:
         return tool.check_album(DATA, deep=full)
     except tool.Unreadable as exc:
         raise HTTPException(503, "The album could not be checked just now.") from exc
+
+
+@app.get("/api/backup")
+def download_backup(request: Request):
+    """The whole album as one zip (BACK UP THE SHOEBOX): album_check's verified copy, made in
+    a temporary folder outside the data dir, streamed out and then deleted. Voice
+    recordings are left out, because they are never served over HTTP."""
+    from fastapi.responses import StreamingResponse
+    from backend import backup_download
+    # A GET, so the same-origin check for writes doesn't cover it. A backup is heavy work,
+    # so another site's page may not start one: only this page, or the address typed in.
+    if request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        raise HTTPException(403, "This request came from another site, so Reverie ignored it.")
+    try:
+        folder, summary = backup_download.stage(DATA)
+    except backup_download.BackupError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
+    counts = (summary.get("destination_check") or {}).get("totals") or {}
+    return StreamingResponse(
+        backup_download.stream_zip(folder), media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{backup_download.download_name()}"',
+                 "Cache-Control": "no-store",
+                 "X-Memoria-Photos": str(counts.get("photos_in_album", 0)),
+                 "X-Memoria-Problems": str(summary["source_check"]["problem_count"])},
+    )
 
 
 # ------------------------------------------------------------- media + UI

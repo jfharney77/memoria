@@ -131,6 +131,9 @@ def test_main_flow_with_the_keyboard_only(rv):
     page.keyboard.press("Tab")
     expect_focus(page, "by-taken")
     expect(page.locator("#by-taken")).to_have_attribute("aria-pressed", "false")
+    # then the backup, the last control in the row
+    page.keyboard.press("Tab")
+    expect_focus(page, "backup")
     # the print is one control, named from its caption and date
     page.keyboard.press("Tab")
     expect_focus(page, f"print:{pid}")
