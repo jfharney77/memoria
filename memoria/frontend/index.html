@@ -217,7 +217,7 @@ const ERAS = [
 ];
 const ENGINES = [
   {id:"sketch", title:"Sketch", sub:"Soft and dreamlike, like a memory half-recalled. Made on this computer — nothing leaves it.", meta:"LOCAL · ~4 MIN · FREE"},
-  {id:"restore", title:"Restore", sub:"Lifelike detail from a frontier model. Best saved for the keepers.", meta:"CLOUD · ~1 MIN · A FEW CENTS PER TAKE"},
+  {id:"restore", title:"Restore", sub:"Lifelike detail from a frontier model. Best saved for the keepers. A copy of the photo and your directions are sent to fal.ai, a cloud service.", meta:"CLOUD · ~1 MIN · A FEW CENTS PER TAKE"},
 ];
 const STAGES = ["Reading the scene…","Imagining motion…","Adding the sounds of the day…","Developing the takes…"];
 // Real job states from the backend, in order; a take is one job.
@@ -711,6 +711,8 @@ async function runPreflight() {
   el.classList.toggle("warn", !!f && (!f.ok || !!f.era_problem));
   if (el.textContent !== text) el.textContent = text;
 }
+// Said beside the button whenever the photo is about to leave this computer (video.cloud_copy).
+const CLOUD_NOTICE = "This sends a copy of the photo to fal.ai, a cloud service, with what you wrote. The copy leaves out the photo's date and place. The original stays here.";
 const PREFLIGHT_WAIT = "Checking what this computer can manage…";
 const preflightText = f => f ? [f.message, f.era_problem].filter(Boolean).join(" ") : PREFLIGHT_WAIT;
 function preflightHtml() {
@@ -803,7 +805,8 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
           </div>
         </div>
         ${preflightHtml()}
-        <button type="button" class="primary" id="imagine" data-k="imagine">Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
+        ${state.engine === "restore" ? `<div class="preflight" id="cloud-notice">${CLOUD_NOTICE}</div>` : ""}
+        <button type="button" class="primary" id="imagine" data-k="imagine" ${state.engine === "restore" ? `aria-describedby="cloud-notice"` : ""}>Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
         <div class="foot-note">every result is an imagining of the moment — never recovered footage</div>
       </div>
     </div>

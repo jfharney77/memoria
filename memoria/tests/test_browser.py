@@ -1005,6 +1005,10 @@ def test_preflight_line_without_a_gpu_and_for_restore_without_a_key(launch):
                                       "Choose Restore to make it in the cloud instead.")
     page.locator('[data-engine="restore"]').click()
     expect(page.locator(".engine-card.on")).to_contain_text("Restore")
+    # it says, before the button, that the photo leaves this computer and where it goes
+    expect(page.locator(".engine-card.on")).to_contain_text("sent to fal.ai, a cloud service")
+    expect(page.locator("#cloud-notice")).to_contain_text("This sends a copy of the photo to fal.ai")
+    expect(page.locator("#imagine")).to_have_attribute("aria-describedby", "cloud-notice")
     expect(page.locator("#imagine")).to_have_text("Imagine it — Restore")
     expect(page.locator(".chip.on[data-takes]")).to_have_text(["3 takes"])   # Restore defaults to three
     expect(page.locator("[data-seconds], [data-size]")).to_have_count(0)     # local-only settings
