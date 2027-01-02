@@ -1005,6 +1005,10 @@ def test_preflight_line_without_a_gpu_and_for_restore_without_a_key(launch):
                                       "Choose Restore to make it in the cloud instead.")
     page.locator('[data-engine="restore"]').click()
     expect(page.locator(".engine-card.on")).to_contain_text("Restore")
+    # it says, before the button, that the photo leaves this computer and where it goes
+    expect(page.locator(".engine-card.on")).to_contain_text("sent to fal.ai, a cloud service")
+    expect(page.locator("#cloud-notice")).to_contain_text("This sends a copy of the photo to fal.ai")
+    expect(page.locator("#imagine")).to_have_attribute("aria-describedby", "cloud-notice")
     expect(page.locator("#imagine")).to_have_text("Imagine it — Restore")
     expect(page.locator(".chip.on[data-takes]")).to_have_text(["3 takes"])   # Restore defaults to three
     expect(page.locator("[data-seconds], [data-size]")).to_have_count(0)     # local-only settings
@@ -1782,6 +1786,110 @@ def test_set_aside_deletes_one_or_all_for_good_only_when_confirmed(rv):
     assert [i for i in ids if paths[i].exists()] == [ids[3]]
 
 
+def test_clearing_the_takes_nobody_kept(rv):
+    page, server = rv.page, rv.server
+    undecided = rv.upload("not chosen yet", color=(20, 90, 20))
+    d = rv.make_takes(undecided, 1, scene="a dog wanders past")[0]
+    page.locator("#close-drawer").click()
+    rv.back_to_album()
+    chosen = rv.upload("has a kept one")
+    a, b, c = rv.make_takes(chosen, 3)
+    page.locator(f'[data-k="take:{b}"]').click()
+    page.locator("#keep").click()
+
+    line = page.locator("#unkept")
+    expect(line).to_contain_text("3 takes you didn't keep · ")
+    line.click()
+    expect(rv.modal).to_contain_text("1 of them is on prints where you haven't chosen one yet.")
+    expect(rv.modal_button("Leave them")).to_be_focused()
+    page.keyboard.press("Escape")
+    assert all(server.clip_path(x).exists() for x in (a, b, c, d))
+
+    line.click()
+    rv.modal.get_by_role("button", name=re.compile(r"^Clear 2 takes beside a kept one")).click()
+    expect(rv.toast).to_contain_text("Cleared 2 takes. That freed ")
+    assert [server.clip_path(x).exists() for x in (a, b, c, d)] == [False, True, False, True]
+    expect(page.locator("#unkept")).to_contain_text("1 take you didn't keep")
+    expect(rv.print_(chosen).locator(".badge.live")).to_be_visible()
+
+    page.locator("#unkept").click()
+    rv.modal.get_by_role("button", name=re.compile(r"^Clear 1 take \(")).click()
+    expect(rv.toast).to_contain_text("Cleared 1 take.")
+    expect(page.locator("#unkept")).to_have_count(0)
+    assert server.clip_path(b).exists() and not server.clip_path(d).exists()
+
+
+def test_the_other_takes_can_be_reached_after_keeping_one(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("second thoughts")
+    a, b, c = rv.make_takes(pid, 3)
+    page.locator(f'[data-k="take:{b}"]').click()
+    page.locator("#keep").click()
+    expect(rv.print_(pid).locator(".badge.live")).to_be_visible()
+
+    rv.open(pid)
+    expect(rv.drawer).to_have_count(0)                         # a kept print opens without the drawer, as before
+    expect(page.locator("#all-takes")).to_have_text("SEE THE OTHER TAKES")
+    page.locator("#all-takes").click()
+    rv.wait_takes(3)
+    assert rv.take_ids() == [b, c, a]                          # the kept one, then newest first
+    expect(rv.takes.nth(0).locator(".take-pick")).to_have_text("✓ the one on the print")
+    expect(rv.takes.nth(0).locator("[data-discard]")).to_have_count(0)
+    expect(page.locator("#keep")).to_have_text("This one is on the print")
+    page.locator("#keep").click()                              # does nothing
+    expect(rv.takes).to_have_count(3)
+
+    page.locator(f'[data-k="take:{a}"]').click()
+    expect(page.locator("#keep")).to_have_text("Keep this one instead")
+    page.locator("#keep").click()
+    expect(rv.print_(pid).locator("video")).to_have_attribute("src", f"/media/clips/{a}.mp4")
+    assert server.rows("SELECT id FROM clips WHERE kept=1")[0]["id"] == a
+    assert all(server.clip_path(x).exists() for x in (a, b, c))
+
+
+def test_changing_the_look_of_a_kept_clip(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("another decade")
+    cid = rv.make_takes(pid, 1)[0]
+    page.locator(f'[data-k="take:{cid}"]').click()
+    page.locator("#keep").click()
+    before = rv.print_(pid).locator("video").get_attribute("src")
+    made = len(server.calls())
+
+    rv.open(pid)
+    page.locator("#change-look").click()
+    expect(rv.modal.locator(".chip.on")).to_have_text("90s camcorder")
+    rv.modal_button("Faded 80s print").click()
+    expect(rv.toast).to_have_text("The look is Faded 80s print now.", timeout=20000)
+    assert server.rows("SELECT era FROM clips WHERE id=?", (cid,))[0]["era"] == "Faded 80s print"
+    assert len(server.calls()) == made                         # nothing was made again
+    page.locator("#kept-recipe").click()
+    assert "made as 90s camcorder, and changed since" in rv.recipe()["ERA"]
+    rv.modal_button("Close").click()
+
+    page.locator("#change-look").click()
+    rv.modal_button("No look").click()
+    expect(rv.toast).to_have_text("The look is off. This is the plain picture.", timeout=20000)
+    rv.back_to_album()
+    after = rv.print_(pid).locator("video").get_attribute("src")
+    assert after != before and after.startswith(f"/media/clips/{cid}.mp4?v=")
+
+
+def test_the_direct_screen_counts_this_months_restore_takes(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("for the keepers")
+    conn = sqlite3.connect(server.data / "memoria.db", timeout=5)
+    with conn:
+        conn.executemany("INSERT INTO cloud_takes VALUES (?, 'wan', ?, ?)",
+                         [("a", time.time(), 1), ("b", time.time(), 0), ("old", 1.0, 1)])
+    conn.close()
+    rv.open(pid)
+    expect(page.locator("#cloud-month")).to_have_count(0)      # Sketch costs nothing
+    page.locator('[data-engine="restore"]').click()
+    expect(page.locator("#cloud-month")).to_have_text(re.compile(
+        r"^[A-Z]+ SO FAR: 2 RESTORE TAKES SENT, 1 NOT FINISHED · FAL.AI'S BILL HAS THE AMOUNT$"))
+
+
 # ------------------------------------------------------------------ 7. thumbnails in the album
 
 
@@ -2442,7 +2550,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
     link = page.locator("#save-copy")
     expect(link).to_have_text("SAVE A COPY")
     expect(page.locator("#kept-recipe ~ button")).to_have_text(
-        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
+        ["CHANGE THE LOOK", "SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
     link.click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Save a copy")

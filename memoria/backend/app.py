@@ -134,6 +134,7 @@ def db():
 
 def init_db():
     with db() as conn:
+        counting = conn.execute("SELECT 1 FROM sqlite_master WHERE name='cloud_takes'").fetchone()
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS photos (
@@ -158,6 +159,13 @@ def init_db():
                 name TEXT,
                 l REAL, t REAL, w REAL, h REAL,
                 PRIMARY KEY (photo_id, idx)
+            );
+            -- one row per take sent to fal.ai, kept when the take is discarded: it was paid for
+            CREATE TABLE IF NOT EXISTS cloud_takes (
+                clip_id TEXT PRIMARY KEY,
+                model TEXT,
+                sent_at REAL NOT NULL,
+                made INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS voices (
                 id TEXT PRIMARY KEY,
@@ -202,6 +210,11 @@ def init_db():
                          ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
             if col not in clip_cols:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {ddl}")
+        if not counting:  # the first start that counts: the Restore takes still in the album
+            conn.execute(
+                "INSERT OR IGNORE INTO cloud_takes (clip_id, model, sent_at, made)"
+                " SELECT id, CASE WHEN json_valid(settings) THEN json_extract(settings, '$.model') END,"
+                " COALESCE(started_at, created_at), 1 FROM clips WHERE backend='fal' AND status='done'")
         # older rows stored the raw exception as the error; keep it as detail, show a sentence
         from backend.generation import errors
         for r in conn.execute("SELECT id, error, backend FROM clips WHERE status='error'").fetchall():
@@ -346,7 +359,7 @@ with db() as _conn:
 
 # Whatever an interrupted take had written is unfinished: clear it out of the outputs tree.
 for _cid in _interrupted:
-    for _name in (f"{_cid}.mp4", f"{_cid}.part.mp4", f"{_cid}.part.mp4.sound.mp4"):
+    for _name in (f"{_cid}.mp4", f"{_cid}.part.mp4", f"{_cid}.part.mp4.sound.mp4", f"{_cid}.plain.mp4"):
         (CLIPS_DIR / _name).unlink(missing_ok=True)
 for _stray in [*CLIPS_DIR.glob("*.part.mp4"), *CLIPS_DIR.glob("*.sound.mp4"), *CLIPS_DIR.glob("tmp*.mp4"),
                *THUMBS_DIR.glob("*/*.part"), *EXPORTS_DIR.glob("*.part")]:
@@ -410,8 +423,27 @@ def _voice_samples() -> dict:
 
 def _clip_files(clip_id: str, filename: str | None = None) -> list[Path]:
     """Every file a take may have left in the outputs tree, finished or not."""
-    names = {f"{clip_id}.mp4", f"{clip_id}.part.mp4", f"{clip_id}.part.mp4.sound.mp4"} | ({filename} if filename else set())
+    names = {f"{clip_id}.mp4", f"{clip_id}.part.mp4", f"{clip_id}.part.mp4.sound.mp4",
+             f"{clip_id}.plain.mp4", f"{clip_id}.look.part.mp4"} | ({filename} if filename else set())
     return [originals.guard_derivative(f) for f in [*(CLIPS_DIR / n for n in names), *_export_copies(clip_id)]]
+
+
+def _plain_path(clip_id: str) -> Path:
+    """A take's picture as the model made it, before its era's look: what another look is laid
+    over. Only takes that carry a look have one; any other take is its own plain picture."""
+    return originals.guard_derivative(CLIPS_DIR / f"{clip_id}.plain.mp4")
+
+
+def _keep_plain(part: Path, clip_id: str) -> Path | None:
+    """Set the plain picture by before the look goes on. Never fails a take."""
+    import shutil
+    plain = _plain_path(clip_id)
+    try:
+        shutil.copyfile(part, plain)
+        return plain
+    except OSError:
+        plain.unlink(missing_ok=True)
+        return None
 
 
 def _export_copies(clip_id: str) -> list[Path]:
@@ -462,7 +494,18 @@ def run_job(clip_id: str):
         return json.dumps({"stages": timing["stages"], "stage": timing["stage"],
                            "stage_at": timing["at"]})
 
+    def count_cloud_take():
+        """Once fal.ai has the take it is on the bill, whatever becomes of it here."""
+        if report.get("cloud_model") and not report.get("cloud_counted"):
+            _write("INSERT OR IGNORE INTO cloud_takes (clip_id, model, sent_at) VALUES (?,?,?)",
+                   (clip_id, report["cloud_model"], time.time()))
+            report["cloud_counted"] = True
+
     def set_stage(stage, progress=None):
+        try:
+            count_cloud_take()
+        except sqlite3.Error:
+            pass  # tried again at the next report, and when the take ends
         if clip_id in _cancel_requested:
             raise video_gen.Cancelled()
         enter_stage(stage)
@@ -513,10 +556,14 @@ def run_job(clip_id: str):
         if row["era"]:
             from backend.generation import style
             set_stage("encoding")
-            if style.apply_era(str(part), row["era"]) is False and settings is not None:
-                # the recipe must not claim it, and says why in words
-                settings = {**settings, "era_applied": False,
-                            "era_problem": style.era_problem(row["era"]) or style.ENCODE_FAILED}
+            plain = _keep_plain(part, clip_id)
+            if style.apply_era(str(part), row["era"]) is False:
+                if plain:
+                    plain.unlink(missing_ok=True)  # the take itself is the plain picture
+                if settings is not None:
+                    # the recipe must not claim it, and says why in words
+                    settings = {**settings, "era_applied": False,
+                                "era_problem": style.era_problem(row["era"]) or style.ENCODE_FAILED}
         # The sounds of the day (ambience, spoken lines). Off unless a backend is set up, and
         # never fatal: a take that can't get sound stays a silent take.
         from backend.generation import sound
@@ -541,16 +588,20 @@ def run_job(clip_id: str):
             (final.name, time.time(), report.get("peak_vram_gb"), report.get("seed"),
              json.dumps(settings) if settings is not None else None, timings_json(final=True), clip_id),
         )
+        if report.get("cloud_model"):
+            count_cloud_take()
+            _write("UPDATE cloud_takes SET made=1 WHERE clip_id=?", (clip_id,))
         if not landed:  # the take was removed while it was being made
             final.unlink(missing_ok=True)
+            _plain_path(clip_id).unlink(missing_ok=True)
     except video_gen.Cancelled:
-        for f in (part, final):
+        for f in (part, final, _plain_path(clip_id)):
             f.unlink(missing_ok=True)
         _write("UPDATE clips SET status='cancelled', error=NULL, error_detail=NULL, progress=NULL,"
                " finished_at=?, peak_vram_gb=?, timings=? WHERE id=?",
                (time.time(), report.get("peak_vram_gb"), timings_json(final=True), clip_id))
     except Exception as exc:  # every failure becomes a sentence the UI can show
-        for f in (part, final):
+        for f in (part, final, _plain_path(clip_id)):
             try:
                 f.unlink(missing_ok=True)
             except OSError:
@@ -564,9 +615,14 @@ def run_job(clip_id: str):
         )
     finally:
         _cancel_requested.discard(clip_id)
+        try:
+            count_cloud_take()
+        except sqlite3.Error:
+            pass
 
 
 _sound_jobs: set[str] = set()   # finished takes that are having sound added right now
+_look_jobs: set[str] = set()    # finished takes whose era look is being changed right now
 _sound_lock = threading.Lock()
 SOUND_NOT_SET_UP = ("Sound isn't set up yet. Set AMBIENCE_BACKEND in backend/.env "
                     "and restart Reverie.")
@@ -1108,10 +1164,14 @@ def _recipe(c) -> dict:
         # False when the era's look could not be applied to this take (ffmpeg missing or failed)
         "era_applied": (settings or {}).get("era_applied", True) if c["era"] else None,
         "era_problem": (settings or {}).get("era_problem") if c["era"] else None,
+        # the look it was made with, when the look has been changed since ("" = none)
+        "made_with_era": (settings or {}).get("made_with_era"),
         # what was asked for, when the take was made lighter after running out of memory
         "stepped_down_from": (settings or {}).get("stepped_down_from"),
         # what sound the take carries, when a sound backend is set up
         "sound": (settings or {}).get("sound"),
+        # whether another era's look can be laid over it (see change_era)
+        "look_changeable": c["status"] == "done" and (_look_now(c) is None or _plain_path(c["id"]).is_file()),
         "occasion": c["occasion"],
         "scene": c["scene"],
         "directions": json.loads(c["directions"]) if c["directions"] else [],
@@ -1127,12 +1187,13 @@ def _subtitles(c) -> list[dict]:
 
 
 def _clip_url(c) -> str | None:
-    """Where a take plays from. Sound added afterwards changes the file under the same
-    name, so that case carries a version for the browser to notice."""
+    """Where a take plays from. Sound added or a look changed afterwards changes the file under
+    the same name, so those cases carry a version for the browser to notice."""
     if not c["filename"]:
         return None
-    added = ((_settings(c) or {}).get("sound") or {}).get("added_at")
-    return f"/media/clips/{c['filename']}" + (f"?v={int(added)}" if added else "")
+    settings = _settings(c) or {}
+    version = int((settings.get("sound") or {}).get("added_at") or 0) + int(settings.get("look_at") or 0)
+    return f"/media/clips/{c['filename']}" + (f"?v={version}" if version else "")
 
 
 def _clip_json(c, conn=None) -> dict:
@@ -1203,6 +1264,7 @@ def list_photos(order: str = "added", album: str | None = None):
                     "date_known": p["taken_at"] is not None,
                     "kept_clip": _clip_json(kept) if kept else None,
                     "developing": developing,
+                    "takes": sum(c["status"] == "done" for c in clips),  # finished ones, kept included
                     "occasion": (kept or latest)["occasion"] if (kept or latest) else None,
                     # legacy shape, still used by tooling
                     "clip": _clip_json(latest) if latest else None,
@@ -1519,7 +1581,7 @@ def regenerate_clip(clip_id: str, req: RegenerateRequest):
     settings = recipe["settings"] or _batch_settings(c["photo_id"], backend, "standard", 5)
     # notes about how the source take turned out are not part of the recipe
     settings = {k: v for k, v in settings.items()
-                if k not in ("era_applied", "era_problem", "stepped_down_from", "sound")}
+                if k not in ("era_applied", "era_problem", "stepped_down_from", "sound", "look_at", "made_with_era")}
     return _queue_batch(
         c["photo_id"], backend, takes, settings,
         compiled=final_prompt if tweaked else recipe["compiled_prompt"],
@@ -1587,6 +1649,8 @@ def add_sound_later(clip_id: str):
         status = _sound_status(clip_id)
         if status["adding"]:
             raise HTTPException(409, "Sound is already being added to this take.")
+        if clip_id in _look_jobs:
+            raise HTTPException(409, "This take's look is being changed. Try again in a moment.")
         if not status["can_add"]:
             raise HTTPException(409, status["reason"])
         _sound_jobs.add(clip_id)
@@ -1661,6 +1725,18 @@ def preflight_check(req: PreflightRequest):
             "eta_seconds": round(total), "eta_basis": basis, "eta_load_seconds": round(load)}
 
 
+@app.get("/api/cloud/month")
+def cloud_month():
+    """How many takes were sent to fal.ai this month (local time), and how many came back.
+    Takes, not money: prices differ by model, and fal.ai's own bill has the amount."""
+    now = time.localtime()
+    first = time.mktime((now.tm_year, now.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+    with db() as conn:
+        r = conn.execute("SELECT COUNT(*) AS sent, COALESCE(SUM(made), 0) AS made FROM cloud_takes"
+                         " WHERE sent_at >= ?", (first,)).fetchone()
+    return {"month": time.strftime("%Y-%m", now), "sent": r["sent"], "made": r["made"]}
+
+
 @app.post("/api/clips/{clip_id}/keep")
 def keep_clip(clip_id: str):
     with db() as conn:
@@ -1672,6 +1748,96 @@ def keep_clip(clip_id: str):
         conn.execute("UPDATE clips SET kept=0 WHERE photo_id=?", (row["photo_id"],))
         conn.execute("UPDATE clips SET kept=1 WHERE id=?", (clip_id,))
     return {"ok": True}
+
+
+# ------------------------------------------------------- another look for a clip
+LOOK_BAKED_IN = ("This one was made before Reverie kept the picture without its look, so the look "
+                 "can't be changed. Imagine it again to choose another.")
+LOOK_FAILED = "Reverie couldn't change the look just now, so the clip is as it was. Try again in a moment."
+
+
+class EraChoice(BaseModel):
+    era: str | None = None  # None = no look: the plain picture
+
+
+def _look_now(c) -> str | None:
+    """The era whose look is on the clip, or None when it has none."""
+    return c["era"] if c["era"] and (_settings(c) or {}).get("era_applied", True) else None
+
+
+@app.post("/api/clips/{clip_id}/era")
+def change_era(clip_id: str, req: EraChoice):
+    """Lay another era's look over a finished clip, or take the look off. The take is not made
+    again: the look goes over its plain picture, and its sound is carried across."""
+    import json
+    import shutil
+    import subprocess
+    from backend.generation import style
+
+    era = req.era or None
+    if era and era not in style.ERA_FILTERS:
+        raise HTTPException(400, "Reverie has no look by that name.")
+    with db() as conn:
+        c = conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone()
+        if not c or not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL",
+                                     (c["photo_id"],)).fetchone():
+            raise HTTPException(404, "clip not found")
+    if c["status"] != "done" or not c["filename"]:
+        raise HTTPException(409, "This take isn't finished yet, so its look can't be changed.")
+    with _sound_lock:
+        if clip_id in _sound_jobs:
+            raise HTTPException(409, "Sound is being added to this take. Try again in a moment.")
+        if clip_id in _look_jobs:
+            raise HTTPException(409, "This take's look is already being changed.")
+        _look_jobs.add(clip_id)
+    final, plain = CLIPS_DIR / Path(c["filename"]).name, _plain_path(clip_id)
+    work = originals.guard_derivative(CLIPS_DIR / f"{clip_id}.look.part.mp4")
+    try:
+        with db() as conn:  # read again now that nothing else can change it
+            c = conn.execute("SELECT * FROM clips WHERE id=? AND status='done'", (clip_id,)).fetchone()
+        if not c:
+            raise HTTPException(404, "clip not found")
+        now = _look_now(c)
+        if era == now:
+            return _clip_json(c)
+        if not final.is_file():
+            raise HTTPException(404, "This clip's file is missing from this computer, so its look can't be changed.")
+        if now and not plain.is_file():
+            raise HTTPException(409, LOOK_BAKED_IN)
+        if not style._ffmpeg_exe():
+            raise HTTPException(503, "The look is added by ffmpeg, which isn't on this computer. "
+                                     "Install ffmpeg, then try again.")
+        try:
+            if not now:  # no look on it: the clip as it stands is the plain picture
+                shutil.copyfile(final, work)
+                os.replace(work, plain)
+            style.restyle(str(plain), str(final), str(work), era)
+        except (subprocess.SubprocessError, OSError, RuntimeError) as exc:
+            style.log.warning("look %r not laid over %s: %s %s", era, clip_id, exc,
+                              (getattr(exc, "stderr", b"") or b"")[-800:])
+            if not now:
+                plain.unlink(missing_ok=True)
+            raise HTTPException(500, LOOK_FAILED)
+        settings = {k: v for k, v in (_settings(c) or {}).items() if k not in ("era_applied", "era_problem")}
+        settings.setdefault("made_with_era", now or "")
+        settings["look_at"] = int(time.time() * 1000)
+        if settings["made_with_era"] == (era or ""):
+            del settings["made_with_era"]  # back to the look it was made with
+        with _originals_lock:  # the same lock a removal takes: no swap into a clip being removed
+            landed = _write("UPDATE clips SET era=?, settings=? WHERE id=? AND status='done' AND filename=?",
+                            (era, json.dumps(settings), clip_id, c["filename"]))
+            if landed:
+                os.replace(work, final)
+                if not era:
+                    plain.unlink(missing_ok=True)  # the clip is its own plain picture again
+        if not landed:
+            plain.unlink(missing_ok=True)
+            raise HTTPException(404, "clip not found")
+        with db() as conn:
+            return _clip_json(conn.execute("SELECT * FROM clips WHERE id=?", (clip_id,)).fetchone())
+    finally:
+        work.unlink(missing_ok=True)
+        _look_jobs.discard(clip_id)
 
 
 # ------------------------------------------------------- a labelled copy to keep
@@ -1806,7 +1972,7 @@ def suggest_direction(photo_id: str, req: SuggestRequest):
 
 @app.delete("/api/clips/{clip_id}")
 def delete_clip(clip_id: str):
-    with db() as conn:
+    with _originals_lock, db() as conn:  # not between a look or sound landing and its file
         row = conn.execute("SELECT filename, status FROM clips WHERE id=?", (clip_id,)).fetchone()
         if not row:
             raise HTTPException(404, "clip not found")
@@ -1816,6 +1982,98 @@ def delete_clip(clip_id: str):
     for f in _clip_files(clip_id, row["filename"]):  # after the row is gone for good
         f.unlink(missing_ok=True)
     return {"ok": True}
+
+
+@app.get("/api/photos/{photo_id}/takes")
+def photo_takes(photo_id: str):
+    """Every finished take of a photo, from every batch: the kept one, then newest first."""
+    with db() as conn:
+        if not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL", (photo_id,)).fetchone():
+            raise HTTPException(404, "photo not found")
+        rows = conn.execute("SELECT * FROM clips WHERE photo_id=? AND status='done'"
+                            " ORDER BY COALESCE(kept, 0) DESC, created_at DESC, rowid DESC", (photo_id,)).fetchall()
+        return [_clip_json(c) for c in rows]
+
+
+# ------------------------------------------------- takes nobody kept
+# A batch leaves up to three takes and one is kept; the others stay until someone clears
+# them. Clearing works like a purge: the caller names the takes and the number, and it is
+# all or nothing. It can never touch a kept clip, a photo or an original.
+
+
+def _bytes_on_disk(clip_id: str, filename: str | None) -> int:
+    total = 0
+    for f in _clip_files(clip_id, filename):
+        try:
+            total += f.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+@app.get("/api/takes/unkept")
+def unkept_takes():
+    """Finished takes that were not kept: left over beside a kept clip, or on a print where
+    nothing has been chosen yet. Takes whose batch is still being made are not listed."""
+    with db() as conn:
+        rows = conn.execute(
+            f"""SELECT c.id, c.filename, EXISTS (SELECT 1 FROM clips k WHERE k.photo_id=c.photo_id
+                    AND k.kept=1 AND k.status='done') AS chosen
+                FROM clips c JOIN photos p ON p.id=c.photo_id AND p.removed_at IS NULL
+                WHERE c.status='done' AND COALESCE(c.kept, 0)=0 AND NOT EXISTS (
+                    SELECT 1 FROM clips b WHERE b.batch_id=c.batch_id
+                    AND b.status IN ({','.join('?' * len(PENDING))}))
+                ORDER BY c.created_at""", PENDING).fetchall()
+    groups = {k: {"count": 0, "bytes": 0, "clip_ids": []} for k in ("left_over", "undecided")}
+    for r in rows:
+        if r["id"] in _sound_jobs or r["id"] in _look_jobs:
+            continue
+        g = groups["left_over" if r["chosen"] else "undecided"]
+        g["count"] += 1
+        g["bytes"] += _bytes_on_disk(r["id"], r["filename"])
+        g["clip_ids"].append(r["id"])
+    return {"count": sum(g["count"] for g in groups.values()),
+            "bytes": sum(g["bytes"] for g in groups.values()), **groups}
+
+
+class ClearTakes(BaseModel):
+    clip_ids: list[str]
+    confirm_count: int  # must equal the number of takes that will go
+
+
+@app.post("/api/takes/clear")
+def clear_takes(req: ClearTakes):
+    ids = sorted(set(req.clip_ids))
+    if not ids:
+        raise HTTPException(400, "No takes were chosen, so nothing was cleared.")
+    if req.confirm_count != len(ids):
+        raise HTTPException(409, f"This clears {len(ids)} take{'s' if len(ids) != 1 else ''} for good. "
+                                 "Confirm with that number to go ahead.")
+    changed = HTTPException(409, "Some of those takes have changed since: one was kept, removed or is "
+                                 "being worked on. Nothing was cleared. Look again, then choose.")
+    gone = []
+    with _originals_lock, _sound_lock:  # no sound may be swapped into a take being cleared
+        if (_sound_jobs | _look_jobs).intersection(ids):
+            raise changed
+        with db() as conn:
+            for cid in ids:
+                row = conn.execute("SELECT filename FROM clips WHERE id=?", (cid,)).fetchone()
+                if not conn.execute("DELETE FROM clips WHERE id=? AND status='done' AND COALESCE(kept, 0)=0",
+                                    (cid,)).rowcount:
+                    raise changed  # leaves the transaction, so nothing before it is deleted either
+                gone.append((cid, row["filename"]))
+    freed, left = 0, 0
+    for cid, filename in gone:  # after the rows are gone for good
+        for f in _clip_files(cid, filename):
+            try:
+                size = f.stat().st_size
+                f.unlink()
+                freed += size
+            except FileNotFoundError:
+                pass
+            except OSError:
+                left += 1
+    return {"ok": True, "cleared": len(gone), "bytes_freed": freed, "files_left_behind": left}
 
 
 @app.get("/api/photos/{photo_id}/faces")
@@ -1907,7 +2165,7 @@ def _set_aside(conn) -> list:
 
 @app.delete("/api/photos/{photo_id}")
 def delete_photo(photo_id: str):
-    with db() as conn:
+    with _originals_lock, db() as conn:
         row = conn.execute("SELECT * FROM photos WHERE id=? AND removed_at IS NULL",
                            (photo_id,)).fetchone()
         if not row:

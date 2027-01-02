@@ -500,6 +500,6 @@ def test_first_start_on_an_empty_directory(tmp_path):
     assert probe["photos"] == [] and probe["orphaned"] == []
     for sub in ("photos", "originals", "clips", "thumbs", "voices"):
         assert (data / sub).is_dir()
-    assert dump(data) == {"albums": [], "clips": [], "faces": [], "photos": [], "voices": []}
+    assert dump(data) == {"albums": [], "clips": [], "cloud_takes": [], "faces": [], "photos": [], "voices": []}
     assert start_app(data)["photos"] == []
-    assert dump(data) == {"albums": [], "clips": [], "faces": [], "photos": [], "voices": []}
+    assert dump(data) == {"albums": [], "clips": [], "cloud_takes": [], "faces": [], "photos": [], "voices": []}

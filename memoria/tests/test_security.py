@@ -824,9 +824,11 @@ def test_cloud_take_that_times_out_fails_with_a_plain_sentence(app_module, fal, 
     app_module.run_job(take["clip_id"])
     row = clip_row(app_module, take["clip_id"])
     assert row["status"] == "failed"
-    assert row["error"] == errors.friendly(TimeoutError("x"), {"backend": "fal"})
-    assert row["error"].startswith("Reverie couldn't reach fal.ai.")
-    assert row["error_detail"] == "TimeoutError: fal.ai did not finish the take in time"
+    assert row["error"].startswith("fal.ai took too long over this take, so Reverie stopped waiting")
+    assert "fal.ai may still charge for it" in row["error"]
+    assert row["error_detail"] == "CloudTooSlow: fal.ai did not finish the take in time"
+    # a connection that timed out is still about the connection
+    assert errors.friendly(TimeoutError("x"), {"backend": "fal"}).startswith("Reverie couldn't reach fal.ai.")
     assert fal.cancels == 1
     assert list(app_module.CLIPS_DIR.glob(f"{take['clip_id']}*")) == []
 

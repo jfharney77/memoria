@@ -64,6 +64,22 @@ def era_problem(era: str | None, ahead: bool = False) -> str | None:
     return None
 
 
+def restyle(plain_path: str, current_path: str, out_path: str, era: str | None) -> str:
+    """Write out_path: the plain picture with an era's look laid over it (none for None), with
+    the sound and the labels of the clip as it is now. Both inputs are only read. Raises when
+    it can't be done; the caller keeps the clip it had."""
+    exe = _ffmpeg_exe()
+    if not exe:
+        raise RuntimeError("ffmpeg is not available")
+    picture = (["-vf", ERA_FILTERS[era], "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18"]
+               if era else ["-c:v", "copy"])
+    subprocess.run(
+        [exe, "-nostdin", "-y", "-i", plain_path, "-i", current_path, "-map", "0:v:0", "-map", "1:a?",
+         "-map_metadata", "1", *picture, "-c:a", "copy", "-movflags", "+faststart", "-f", "mp4", out_path],
+        check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=ENCODE_TIMEOUT)
+    return out_path
+
+
 def apply_era(clip_path: str, era: str) -> bool:
     """Re-encode clip_path in place with the era's filter chain. Returns True on success."""
     vf = ERA_FILTERS.get(era)

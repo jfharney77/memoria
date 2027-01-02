@@ -230,8 +230,9 @@ def test_era_styling_is_applied_to_the_part_file_before_the_rename(app_module, a
 
     monkeypatch.setattr(style, "apply_era", fake_apply)
     app_module.run_job(cid)
-    assert styled == [(str(part(app_module, cid)), [f"{cid}.part.mp4"])]
-    assert files_of(app_module, cid) == [f"{cid}.mp4"]
+    # the picture without its look is set by first, for changing the look later
+    assert styled == [(str(part(app_module, cid)), [f"{cid}.part.mp4", f"{cid}.plain.mp4"])]
+    assert files_of(app_module, cid) == [f"{cid}.mp4", f"{cid}.plain.mp4"]
     assert final(app_module, cid).read_bytes() == b"styled"
 
 
