@@ -1901,7 +1901,7 @@ def job_status(clip_id: str):
 
 def _set_aside(conn) -> list:
     return conn.execute(
-        "SELECT id, caption, original FROM photos WHERE removed_at IS NOT NULL ORDER BY removed_at"
+        "SELECT * FROM photos WHERE removed_at IS NOT NULL ORDER BY removed_at, id"
     ).fetchall()
 
 
@@ -1950,9 +1950,17 @@ def restore_photo(photo_id: str):
 
 @app.get("/api/originals/pending")
 def pending_originals():
+    """The photos set aside, longest waiting first, with what the Set aside screen shows."""
     with db() as conn:
         rows = _set_aside(conn)
-    return {"count": len(rows), "photos": [{"id": r["id"], "caption": r["caption"]} for r in rows]}
+        live = {r["photo_id"] for r in conn.execute(
+            "SELECT photo_id FROM clips WHERE kept=1 AND status='done'").fetchall()}
+    deadline = time.monotonic() + THUMB_BUDGET_SECONDS
+    return {"count": len(rows), "photos": [
+        {"id": r["id"], "caption": r["caption"], "thumb": _thumb_url(r, deadline), "date": _date_label(r),
+         "tender": bool(r["tender"]), "removed_at": r["removed_at"],
+         "live": r["id"] in live}  # its chosen clip waits with it, and comes back with it
+        for r in rows]}
 
 
 class PurgeRequest(BaseModel):

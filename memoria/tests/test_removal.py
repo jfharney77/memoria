@@ -115,3 +115,17 @@ def test_an_album_with_a_waiting_clip_passes_the_check(app_module, client, kept_
     about = [f["code"] for f in report["findings"] for i in f["items"]
              if kept in (i.get("clip_id"), Path(i.get("path") or "x").stem)]
     assert "set_aside_clip" in about and not {"kept_clip_photo_gone", "clip_photo_gone", "orphan_clip"} & set(about)
+
+
+def test_the_pending_list_has_what_the_set_aside_screen_shows(app_module, client, kept_photo):
+    live, _ = kept_photo("with its clip")
+    still = new_photo(client, caption="a still")["id"]
+    with app_module.db() as conn:
+        conn.execute("UPDATE photos SET tender=1 WHERE id=?", (still,))
+    before = time.time()
+    for pid in (live, still):
+        client.delete(f"/api/photos/{pid}")
+    a, b = pending(client, live), pending(client, still)
+    assert (a["live"], a["tender"], b["live"], b["tender"]) == (True, False, False, True)
+    assert before - 1 <= a["removed_at"] <= b["removed_at"] and a["caption"] == "with its clip"
+    assert client.get(a["thumb"]).status_code == 200 and a["date"]

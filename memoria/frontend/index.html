@@ -75,6 +75,11 @@ button{font-family:var(--font-ui);cursor:pointer}
 .badge.tender-badge{top:auto;left:8px;bottom:8px;background:var(--badge-scrim-soft);color:var(--text-dim)}
 .caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;
   font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
+/* set aside: removed photos waiting, laid square and paler so they never read as the album */
+.album-foot{margin:-50px var(--gutter) 60px;font-size:var(--type-11);color:var(--faint);letter-spacing:.08em}
+.aside-intro{padding:0 var(--gutter) 26px;max-width:720px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
+.aside-card .paper{opacity:.85;background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
+.aside-meta{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--muted);margin:12px 0 10px}
 .empty{grid-column:1/-1;text-align:center;padding:80px 20px;color:var(--muted-warm);
   font-family:var(--font-hand);font-size:var(--type-26)}
 .toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:var(--raised);
@@ -229,7 +234,7 @@ const TAPES = [{left:"50%", rot:2}, null, {left:"38%", rot:-3}, null, null, {lef
 function readPref(k) { try { return localStorage.getItem(k); } catch { return null; } }
 function writePref(k, v) { try { localStorage.setItem(k, v); } catch {} }
 const state = {
-  screen: "album", tab: "EVERYTHING", photos: [], albums: [],
+  screen: "album", tab: "EVERYTHING", photos: [], albums: [], aside: [],   // aside: photos removed but not deleted
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
@@ -250,9 +255,9 @@ async function api(path, opts) {
   return r.json();
 }
 async function refreshPhotos() {
-  const [photos, albums] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
-    api("/api/albums").catch(() => state.albums)]);
-  state.photos = photos; state.albums = albums;
+  const [photos, albums, pending] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
+    api("/api/albums").catch(() => state.albums), api("/api/originals/pending").catch(() => ({photos: state.aside}))]);
+  state.photos = photos; state.albums = albums; state.aside = pending.photos;
 }
 
 /* ---------------- helpers ---------------- */
@@ -440,7 +445,9 @@ function renderAlbum() {
     <div class="grid">
       ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
         : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
-    </div>`; });
+    </div>
+    ${state.aside.length ? `<div class="mono album-foot"><button type="button" class="ctl" id="aside-door" data-k="aside-door">${photosWord(state.aside.length)} set aside · ${state.aside.length === 1 ? "its original is" : "their originals are"} kept safe</button></div>` : ""}`; });
+  $("#aside-door")?.addEventListener("click", openAside);
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
@@ -472,6 +479,105 @@ function renderAlbum() {
       if (el.matches(":focus-visible")) play();   // focus was restored by the render above
     }
   });
+}
+/* ================= Set aside: removed photos, waiting ================= */
+// design_proposals/2026-12-04/set-aside.html. A removed photo waits here until it is brought
+// back or deleted for good; the ids sent to a purge are always the ones shown on this screen.
+function asideDay(p) {
+  const d = new Date(p.removed_at * 1000), year = d.getFullYear() === new Date().getFullYear() ? {} : {year: "numeric"};
+  return d.toLocaleDateString("en-GB", {day: "numeric", month: "short", ...year}).toUpperCase();
+}
+function openAside() { state.screen = "aside"; renderAside(); focusKey("top"); window.scrollTo(0, 0); }
+async function closeAside() {
+  state.screen = "album";
+  await refreshPhotos().catch(() => {});
+  renderAlbum(); focusKey("aside-door", "top");
+}
+function renderAside() {
+  const n = state.aside.length, name = p => p.caption || "the photo with no caption";
+  document.title = "Reverie — Set aside";
+  keepFocus(() => { $("#app").innerHTML = `
+    <header class="direct-header" tabindex="-1" data-k="top">
+      <button type="button" class="ctl crumb" id="aside-back" data-k="aside-back" aria-label="Back to the shoebox">← THE SHOEBOX</button>
+      <h1 class="hx serif" style="font-size:var(--type-26)">Set aside</h1>
+      <div class="hand" style="font-size:var(--type-22);color:var(--kraft)">out of the shoebox, not gone</div>
+    </header>
+    ${n ? `<div class="aside-intro">These were removed from the shoebox. Every original photo is still safe on this computer, with the imagining you kept of it if there was one. Nothing here is deleted unless you say so.</div>` : ""}
+    <div class="grid" style="padding-bottom:44px">
+      ${n ? state.aside.map(p => `
+        <div class="aside-card" data-aside="${esc(p.id)}" role="group" aria-label="${esc(name(p))}">
+          <div class="paper">
+            <div class="frame"><img src="${esc(p.thumb)}" alt="${esc(p.caption || "photo")}" loading="lazy" decoding="async">${p.tender ? `<span class="badge tender-badge">◦ TENDER</span>` : ""}</div>
+            <div class="caption">${esc(p.caption)}</div>
+          </div>
+          <div class="aside-meta">SET ASIDE ${esc(asideDay(p))} · ORIGINAL KEPT SAFE${p.live ? " · WITH ITS IMAGINING" : ""}</div>
+          <div style="display:flex;gap:16px;align-items:center">
+            <button type="button" class="secondary" data-bring="${esc(p.id)}" data-k="bring:${esc(p.id)}" aria-label="${esc("Bring back " + name(p))}">Bring back</button>
+            <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--faint);letter-spacing:.08em" data-lose="${esc(p.id)}" data-k="lose:${esc(p.id)}" aria-label="${esc("Delete " + name(p) + " for good")}">DELETE FOR GOOD…</button>
+          </div>
+        </div>`).join("") : `<div class="empty">Nothing is set aside.</div>`}
+    </div>
+    ${n > 1 ? `<div class="mono album-foot" style="margin-top:0;display:flex;gap:18px"><span>${n} ORIGINALS WAITING</span>
+      <button type="button" class="ctl" id="lose-all" data-k="lose-all">DELETE ALL ${n} FOR GOOD…</button></div>` : ""}`;
+  }, "aside-back");
+  $("#aside-back").addEventListener("click", closeAside);
+  document.querySelectorAll("[data-bring]").forEach(el => el.addEventListener("click", () => bringBack(el.dataset.bring)));
+  document.querySelectorAll("[data-lose]").forEach(el => el.addEventListener("click", () =>
+    loseForGood(state.aside.filter(p => p.id === el.dataset.lose))));
+  $("#lose-all")?.addEventListener("click", () => loseForGood([...state.aside]));
+}
+// After one leaves, focus goes to the next one waiting, or back to the way out.
+async function asideChanged(ids) {
+  const at = Math.max(0, state.aside.findIndex(p => ids.includes(p.id)));
+  state.aside = state.aside.filter(p => !ids.includes(p.id));
+  await refreshPhotos().catch(() => {});
+  if (state.screen !== "aside") return;
+  renderAside();
+  const next = state.aside[Math.min(at, state.aside.length - 1)];
+  focusKey(next ? `bring:${next.id}` : "aside-back");
+}
+async function bringBack(id) {
+  const p = state.aside.find(x => x.id === id);
+  if (!p) return;
+  try { await api(`/api/photos/${id}/restore`, {method: "POST"}); }
+  catch (err) { return showToast(err instanceof TypeError ? `It wasn't brought back. ${CANT_REACH}` : "It wasn't brought back: " + err.message); }
+  await asideChanged([id]);
+  showToast(p.live ? "Back in the shoebox, live again." : "Back in the shoebox as a still.");
+}
+async function loseForGood(photos) {
+  const n = photos.length, word = photosWord(n), many = n > 1;
+  if (!n) return;
+  const asked = quietModal(`
+    <h2 class="hx modal-title">${many ? "Delete these originals for good?" : "Delete this original for good?"}</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      ${photos.slice(0, 8).map(p => `<div class="hand" style="font-size:var(--type-20);color:var(--kraft)">${esc(p.caption || "a photo with no caption")}</div>`).join("")}
+      ${n > 8 ? `<div>and ${n - 8} more</div>` : ""}
+      ${many ? "These are the only copies" : "It is the only copy"} Reverie has. <b>${word} will be lost for good</b>${photos.some(p => p.live) ? ", with the imaginings you kept" : ""}. There is nothing to bring back afterwards.</div>
+    ${many ? `<label class="label" for="modal-input">Type the number of photos to go ahead</label>
+    <input type="text" id="modal-input" inputmode="numeric" autocomplete="off" style="margin-bottom:18px">` : ""}
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button type="button" class="secondary" id="lose-go" data-val="${many ? "__input__" : "1"}" ${many ? "disabled" : ""}>${many ? `Type ${n} first` : "Delete 1 photo forever"}</button>
+      <button type="button" class="keep-btn ready" data-val="__cancel__" data-first>Keep ${many ? "them" : "it"} safe</button>
+    </div>`, false, {alert: true, back: "aside-back"});
+  const input = $("#modal-input"), go = $("#lose-go");
+  input?.addEventListener("input", () => {
+    go.disabled = input.value.trim() !== String(n);
+    go.textContent = go.disabled ? `Type ${n} first` : `Delete ${word} forever`;
+  });
+  const typed = await asked;
+  if (typed === null || typed.trim() !== String(n)) return;
+  const ids = photos.map(p => p.id);
+  let res;
+  try {
+    res = await api("/api/originals/purge", {method: "POST", headers: JSON_HEADERS,
+      body: JSON.stringify({photo_ids: ids, confirm_count: n})});
+  } catch (err) {
+    await asideChanged([]);
+    return showToast(err instanceof TypeError ? `Nothing was deleted, as far as Reverie could tell. ${CANT_REACH}` : "Nothing was deleted: " + err.message);
+  }
+  await asideChanged(ids);
+  showToast(`${word} deleted for good.` + (res.files_left_behind
+    ? ` ${res.files_left_behind} ${res.files_left_behind === 1 ? "file" : "files"} couldn't be removed from the disk. The album check names them.` : ""));
 }
 function printCard(p, i) {
   const rot = ROTS[i % ROTS.length], mt = MTS[i % MTS.length], tape = TAPES[i % TAPES.length];
@@ -1487,8 +1593,11 @@ document.addEventListener("drop", e => {
   renderAlbum();
   setInterval(async () => {  // quiet refresh keeps DEVELOPING badges honest
     if (state.screen === "album" && !state.developing) {
-      const before = JSON.stringify([state.photos, state.albums]);
-      try { await refreshPhotos(); if (JSON.stringify([state.photos, state.albums]) !== before) renderAlbum(); } catch {}
+      const before = JSON.stringify([state.photos, state.albums, state.aside]);
+      try {
+        await refreshPhotos();
+        if (state.screen === "album" && JSON.stringify([state.photos, state.albums, state.aside]) !== before) renderAlbum();
+      } catch {}
     }
   }, 15000);
 })();

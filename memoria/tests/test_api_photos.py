@@ -631,7 +631,7 @@ def test_pending_lists_set_aside_photos_in_removal_order(client):
     body = client.get("/api/originals/pending").json()
     assert set(body) == {"count", "photos"}
     assert body["count"] == len(body["photos"])
-    assert all(set(p) == {"id", "caption"} for p in body["photos"])
+    assert all(set(p) == {"id", "caption", "thumb", "date", "tender", "removed_at", "live"} for p in body["photos"])
     ids = [p["id"] for p in body["photos"]]
     assert live["id"] not in ids
     assert ids.index(b["id"]) < ids.index(a["id"])  # the order they were set aside
