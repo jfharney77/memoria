@@ -2089,7 +2089,7 @@ def photo_faces(photo_id: str):
             "SELECT * FROM faces WHERE photo_id=? ORDER BY idx", (photo_id,)
         ).fetchall()
     if cached:  # idx -1 marks "looked, found nobody", so detection isn't repeated
-        return [{"name": f["name"], "l": f["l"], "t": f["t"], "w": f["w"], "h": f["h"]}
+        return [{"idx": f["idx"], "name": f["name"], "l": f["l"], "t": f["t"], "w": f["w"], "h": f["h"]}
                 for f in cached if f["idx"] >= 0]
     try:
         from insightface.app import FaceAnalysis
@@ -2104,7 +2104,7 @@ def photo_faces(photo_id: str):
     faces = []
     for i, f in enumerate(fa.get(img)):
         x1, y1, x2, y2 = f.bbox
-        faces.append({"name": f"Person {i + 1}",
+        faces.append({"idx": i, "name": f"Person {i + 1}",
                       "l": 100 * x1 / iw, "t": 100 * y1 / ih,
                       "w": 100 * (x2 - x1) / iw, "h": 100 * (y2 - y1) / ih})
     with db() as conn:
@@ -2116,6 +2116,34 @@ def photo_faces(photo_id: str):
                 (photo_id, i, f["name"], f["l"], f["t"], f["w"], f["h"]),
             )
     return faces
+
+
+class FaceName(BaseModel):
+    name: str
+
+
+MAX_FACE_NAME = 60
+
+
+@app.patch("/api/photos/{photo_id}/faces/{idx}")
+def rename_face(photo_id: str, idx: int, req: FaceName):
+    """Say who a face in this photo is. The name belongs to this face in this photo only:
+    nothing is recognised or linked elsewhere. Takes already made keep the name they had."""
+    name = " ".join(req.name.split())
+    if not name:
+        raise HTTPException(400, "Write a name first.")
+    if len(name) > MAX_FACE_NAME:
+        raise HTTPException(400, f"Names can be up to {MAX_FACE_NAME} characters.")
+    with db() as conn:
+        rows = conn.execute("SELECT f.idx, f.name FROM faces f JOIN photos p ON p.id=f.photo_id"
+                            " WHERE f.photo_id=? AND f.idx>=0 AND p.removed_at IS NULL", (photo_id,)).fetchall()
+        if idx not in [r["idx"] for r in rows]:
+            raise HTTPException(404, "There's no face there any more. Open the photo again.")
+        if any(r["idx"] != idx and (r["name"] or "").casefold() == name.casefold() for r in rows):
+            raise HTTPException(409, f"Somebody else in this photo is called {name}. "
+                                     "Add something that tells them apart.")
+        conn.execute("UPDATE faces SET name=? WHERE photo_id=? AND idx=?", (name, photo_id, idx))
+    return {"idx": idx, "name": name}
 
 
 _fa_cache = {}
@@ -2181,7 +2209,6 @@ def delete_photo(photo_id: str):
                             (photo_id,)).fetchall()
         clips = [c for c in rows if not (c["kept"] and c["status"] == "done")]
         conn.executemany("DELETE FROM clips WHERE id=?", [(c["id"],) for c in clips])
-        conn.execute("DELETE FROM faces WHERE photo_id=?", (photo_id,))
         conn.execute("UPDATE photos SET removed_at=? WHERE id=?", (time.time(), photo_id))
         pending = [r["id"] for r in _set_aside(conn)]
     # Files go only after the rows are committed, so no row ever points at a missing clip.
@@ -2246,6 +2273,7 @@ def purge_originals(req: PurgeRequest):
             for r in rows:
                 clips += conn.execute("SELECT id, filename FROM clips WHERE photo_id=?", (r["id"],)).fetchall()
                 conn.execute("DELETE FROM clips WHERE photo_id=?", (r["id"],))
+                conn.execute("DELETE FROM faces WHERE photo_id=?", (r["id"],))
                 conn.execute("DELETE FROM photos WHERE id=?", (r["id"],))
             for r in rows:
                 if r["original"] and r["original"] not in doomed and not conn.execute(

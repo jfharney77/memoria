@@ -923,6 +923,32 @@ def test_tapping_faces_directs_people(rv):
         'Person 1 looks up and waves. Person 1 says "Merry Christmas". The tree lights blink. ')
 
 
+def test_renaming_a_person_keeps_what_was_typed_for_them(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("who is who")
+    server.seed_faces(pid, [{"name": "Person 1", "l": 10, "t": 15, "w": 16, "h": 22},
+                            {"name": "Person 2", "l": 50, "t": 15, "w": 16, "h": 22}])
+    rv.open(pid)
+    page.locator('.face[data-idx="1"]').click()
+    page.locator("#action-1").fill("waves at the camera")
+    page.locator('[data-rename="1"]').click()
+    expect(rv.modal.locator(".modal-title")).to_have_text("Who is this?")
+    rv.modal.locator("#modal-input").fill("Grandma Rose")
+    rv.modal.locator("#modal-input").press("Enter")
+    expect(page.locator('.face[data-idx="1"] .face-chip')).to_have_text("Grandma Rose")
+    expect(page.locator(".person-card")).to_contain_text("What does Grandma Rose do next?")
+    expect(page.locator("#action-1")).to_have_value("waves at the camera")
+    expect(page.locator('[data-rename="1"]')).to_be_focused()
+    rv.imagine()
+    assert rv.last_animate_request["directions"] == [
+        {"name": "Grandma Rose", "action": "waves at the camera", "line": ""}]
+    rv.wait_takes(1)
+    page.locator("#close-drawer").click()
+    rv.back_to_album()
+    rv.open(pid)
+    expect(page.locator('.face[data-idx="1"] .face-chip')).to_have_text("Grandma Rose")
+
+
 def test_what_people_say_is_subtitled(rv):
     page, server = rv.page, rv.server
     pid = rv.upload("christmas morning")

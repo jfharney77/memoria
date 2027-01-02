@@ -834,6 +834,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
     el.addEventListener("click", e => { e.stopPropagation();
       state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect();
       focusKey(`face:${el.dataset.closePerson}`); }));
+  document.querySelectorAll("[data-rename]").forEach(el => el.addEventListener("click", () => renamePerson(+el.dataset.rename)));
   document.querySelectorAll("[data-dir-field]").forEach(el => el.addEventListener("input", () => {
     const idx = +el.dataset.person, d = state.directions[idx] || (state.directions[idx] = {action:"", line:""});
     d[el.dataset.dirField] = el.value;
@@ -1134,6 +1135,26 @@ function tapFace(i) {
   else state.tapped = [...state.tapped, i];
   renderDirect();
 }
+// A name for one face in this one photo. What was typed for them stays.
+async function renamePerson(i) {
+  const p = state.photo, f = state.faces[i];
+  if (!f) return;
+  const auto = /^Person \d+$/.test(f.name);
+  const name = await quietModal(`
+    <h2 class="hx modal-title">Who is ${auto ? "this" : esc(f.name)}?</h2>
+    <input type="text" id="modal-input" maxlength="60" value="${auto ? "" : esc(f.name)}" placeholder="e.g. Grandma Rose" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button type="button" class="keep-btn ready" data-val="__input__">Use this name</button>
+      <button type="button" class="secondary" data-val="__cancel__">Cancel</button>
+    </div>`, false, {back: `rename:${i}`});
+  if (name === null || !name.trim() || name.trim() === f.name) return;
+  let res;
+  try {
+    res = await api(`/api/photos/${p.id}/faces/${f.idx ?? i}`, {method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({name})});
+  } catch (err) { return showToast(err instanceof TypeError ? `The name wasn't saved. ${CANT_REACH}` : err.message); }
+  f.name = res.name;
+  if (state.screen === "direct" && state.photo === p) renderDirect();
+}
 function personCard(idx) {
   const f = state.faces[idx]; if (!f) return "";
   const d = state.directions[idx] || {action:"", line:""};
@@ -1142,7 +1163,9 @@ function personCard(idx) {
     <div class="person-card" role="group" aria-labelledby="person-${idx}">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
         <span class="serif" id="person-${idx}" style="font-size:var(--type-17);color:var(--person-name)">${esc(f.name)}</span>
-        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-close-person="${idx}" data-k="clear:${idx}" aria-label="${esc("Clear " + f.name)}">CLEAR</button>
+        <span style="display:flex;gap:16px">
+        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-rename="${idx}" data-k="rename:${idx}" aria-label="${esc("Rename " + f.name)}">RENAME</button>
+        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-close-person="${idx}" data-k="clear:${idx}" aria-label="${esc("Clear " + f.name)}">CLEAR</button></span>
       </div>
       <label class="label" for="action-${idx}">What does ${esc(first)} do next?</label>
       <textarea id="action-${idx}" data-k="action:${idx}" data-dir-field="action" data-person="${idx}"
