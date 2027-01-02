@@ -36,6 +36,10 @@ Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded 
 
 **CHANGE THE LOOK** on a kept print lays another era over the same imagining, or takes the look off, in a few seconds. Each take with a look keeps its plain picture for this, which about doubles the space it uses. Clips made before this was added can't be changed.
 
+## Albums
+
+**CHOOSE SEVERAL** marks prints with a tap and puts them in an album together. With an album open, **MAKE A FILM** joins its kept clips into one MP4, oldest photo first, each part marked "imagined from a photograph". Prints marked tender are left out unless you ask for them. Above 12 photos a search box finds prints by caption.
+
 ## Removing photos
 
 **REMOVE FROM THE SHOEBOX** sets a photo aside: its original and the imagining you kept stay on this computer, and other takes are discarded. The line under the album, "1 photo set aside", opens the Set aside screen, where **Bring back** returns the print as it was and **DELETE FOR GOOD…** removes the original and its imagining permanently.
@@ -59,6 +63,7 @@ backend/generation/audio.py  scene ambience backends + ffmpeg muxing (off by def
 backend/generation/sound.py  lays ambience and lines under a finished take
 backend/generation/subtitles.py  the line a person says: when it shows, and drawing it into a copy
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
+backend/generation/film.py   one labelled film of an album's kept clips
 backend/albums.py            albums: one per photo; removing one never removes a photo
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
