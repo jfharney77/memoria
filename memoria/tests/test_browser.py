@@ -1782,6 +1782,39 @@ def test_set_aside_deletes_one_or_all_for_good_only_when_confirmed(rv):
     assert [i for i in ids if paths[i].exists()] == [ids[3]]
 
 
+def test_clearing_the_takes_nobody_kept(rv):
+    page, server = rv.page, rv.server
+    chosen = rv.upload("has a kept one")
+    a, b, c = rv.make_takes(chosen, 3)
+    page.locator(f'[data-k="take:{b}"]').click()
+    page.locator("#keep").click()
+    undecided = rv.upload("not chosen yet", color=(20, 90, 20))
+    d = rv.make_takes(undecided, 1, scene="a dog wanders past")[0]
+    page.locator("#close-drawer").click()
+    rv.back_to_album()
+
+    line = page.locator("#unkept")
+    expect(line).to_contain_text("3 takes you didn't keep · ")
+    line.click()
+    expect(rv.modal).to_contain_text("1 of them is on prints where you haven't chosen one yet.")
+    expect(rv.modal_button("Leave them")).to_be_focused()
+    page.keyboard.press("Escape")
+    assert all(server.clip_path(x).exists() for x in (a, b, c, d))
+
+    line.click()
+    rv.modal.get_by_role("button", name=re.compile(r"^Clear 2 takes beside a kept one")).click()
+    expect(rv.toast).to_contain_text("Cleared 2 takes. That freed ")
+    assert [server.clip_path(x).exists() for x in (a, b, c, d)] == [False, True, False, True]
+    expect(page.locator("#unkept")).to_contain_text("1 take you didn't keep")
+    expect(rv.print_(chosen).locator(".badge.live")).to_be_visible()
+
+    page.locator("#unkept").click()
+    rv.modal.get_by_role("button", name=re.compile(r"^Clear 1 take \(")).click()
+    expect(rv.toast).to_contain_text("Cleared 1 take.")
+    expect(page.locator("#unkept")).to_have_count(0)
+    assert server.clip_path(b).exists() and not server.clip_path(d).exists()
+
+
 # ------------------------------------------------------------------ 7. thumbnails in the album
 
 

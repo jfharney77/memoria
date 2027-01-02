@@ -1818,6 +1818,87 @@ def delete_clip(clip_id: str):
     return {"ok": True}
 
 
+# ------------------------------------------------- takes nobody kept
+# A batch leaves up to three takes and one is kept; the others stay until someone clears
+# them. Clearing works like a purge: the caller names the takes and the number, and it is
+# all or nothing. It can never touch a kept clip, a photo or an original.
+
+
+def _bytes_on_disk(clip_id: str, filename: str | None) -> int:
+    total = 0
+    for f in _clip_files(clip_id, filename):
+        try:
+            total += f.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+@app.get("/api/takes/unkept")
+def unkept_takes():
+    """Finished takes that were not kept: left over beside a kept clip, or on a print where
+    nothing has been chosen yet. Takes whose batch is still being made are not listed."""
+    with db() as conn:
+        rows = conn.execute(
+            f"""SELECT c.id, c.filename, EXISTS (SELECT 1 FROM clips k WHERE k.photo_id=c.photo_id
+                    AND k.kept=1 AND k.status='done') AS chosen
+                FROM clips c JOIN photos p ON p.id=c.photo_id AND p.removed_at IS NULL
+                WHERE c.status='done' AND COALESCE(c.kept, 0)=0 AND NOT EXISTS (
+                    SELECT 1 FROM clips b WHERE b.batch_id=c.batch_id
+                    AND b.status IN ({','.join('?' * len(PENDING))}))
+                ORDER BY c.created_at""", PENDING).fetchall()
+    groups = {k: {"count": 0, "bytes": 0, "clip_ids": []} for k in ("left_over", "undecided")}
+    for r in rows:
+        if r["id"] in _sound_jobs:
+            continue
+        g = groups["left_over" if r["chosen"] else "undecided"]
+        g["count"] += 1
+        g["bytes"] += _bytes_on_disk(r["id"], r["filename"])
+        g["clip_ids"].append(r["id"])
+    return {"count": sum(g["count"] for g in groups.values()),
+            "bytes": sum(g["bytes"] for g in groups.values()), **groups}
+
+
+class ClearTakes(BaseModel):
+    clip_ids: list[str]
+    confirm_count: int  # must equal the number of takes that will go
+
+
+@app.post("/api/takes/clear")
+def clear_takes(req: ClearTakes):
+    ids = sorted(set(req.clip_ids))
+    if not ids:
+        raise HTTPException(400, "No takes were chosen, so nothing was cleared.")
+    if req.confirm_count != len(ids):
+        raise HTTPException(409, f"This clears {len(ids)} take{'s' if len(ids) != 1 else ''} for good. "
+                                 "Confirm with that number to go ahead.")
+    changed = HTTPException(409, "Some of those takes have changed since: one was kept, removed or is "
+                                 "being worked on. Nothing was cleared. Look again, then choose.")
+    gone = []
+    with _originals_lock, _sound_lock:  # no sound may be swapped into a take being cleared
+        if _sound_jobs.intersection(ids):
+            raise changed
+        with db() as conn:
+            for cid in ids:
+                row = conn.execute("SELECT filename FROM clips WHERE id=?", (cid,)).fetchone()
+                if not conn.execute("DELETE FROM clips WHERE id=? AND status='done' AND COALESCE(kept, 0)=0",
+                                    (cid,)).rowcount:
+                    raise changed  # leaves the transaction, so nothing before it is deleted either
+                gone.append((cid, row["filename"]))
+    freed, left = 0, 0
+    for cid, filename in gone:  # after the rows are gone for good
+        for f in _clip_files(cid, filename):
+            try:
+                size = f.stat().st_size
+                f.unlink()
+                freed += size
+            except FileNotFoundError:
+                pass
+            except OSError:
+                left += 1
+    return {"ok": True, "cleared": len(gone), "bytes_freed": freed, "files_left_behind": left}
+
+
 @app.get("/api/photos/{photo_id}/faces")
 def photo_faces(photo_id: str):
     """Detected faces as % boxes. Cached in the faces table. Empty list when

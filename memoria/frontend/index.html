@@ -76,7 +76,7 @@ button{font-family:var(--font-ui);cursor:pointer}
 .caption{position:absolute;bottom:8px;left:0;right:0;text-align:center;
   font-family:var(--font-hand);font-size:var(--type-21);color:var(--ink)}
 /* set aside: removed photos waiting, laid square and paler so they never read as the album */
-.album-foot{margin:-50px var(--gutter) 60px;font-size:var(--type-11);color:var(--faint);letter-spacing:.08em}
+.album-foot{margin:-50px var(--gutter) 60px;display:flex;gap:10px 26px;flex-wrap:wrap;font-size:var(--type-11);color:var(--faint);letter-spacing:.08em}
 .aside-intro{padding:0 var(--gutter) 26px;max-width:720px;font-size:var(--type-14);color:var(--muted-warm);line-height:1.5}
 .aside-card .paper{opacity:.85;background:var(--paper-tender);box-shadow:var(--shadow-print-tender)}
 .aside-meta{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.08em;color:var(--muted);margin:12px 0 10px}
@@ -235,6 +235,7 @@ function readPref(k) { try { return localStorage.getItem(k); } catch { return nu
 function writePref(k, v) { try { localStorage.setItem(k, v); } catch {} }
 const state = {
   screen: "album", tab: "EVERYTHING", photos: [], albums: [], aside: [],   // aside: photos removed but not deleted
+  unkept: null,                                     // finished takes nobody kept, and the space they use
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
@@ -255,9 +256,10 @@ async function api(path, opts) {
   return r.json();
 }
 async function refreshPhotos() {
-  const [photos, albums, pending] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
-    api("/api/albums").catch(() => state.albums), api("/api/originals/pending").catch(() => ({photos: state.aside}))]);
-  state.photos = photos; state.albums = albums; state.aside = pending.photos;
+  const [photos, albums, pending, unkept] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
+    api("/api/albums").catch(() => state.albums), api("/api/originals/pending").catch(() => ({photos: state.aside})),
+    api("/api/takes/unkept").catch(() => state.unkept)]);
+  state.photos = photos; state.albums = albums; state.aside = pending.photos; state.unkept = unkept;
 }
 
 /* ---------------- helpers ---------------- */
@@ -446,8 +448,11 @@ function renderAlbum() {
       ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
         : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
     </div>
-    ${state.aside.length ? `<div class="mono album-foot"><button type="button" class="ctl" id="aside-door" data-k="aside-door">${photosWord(state.aside.length)} set aside · ${state.aside.length === 1 ? "its original is" : "their originals are"} kept safe</button></div>` : ""}`; });
+    ${state.aside.length || state.unkept?.count ? `<div class="mono album-foot">
+      ${state.aside.length ? `<button type="button" class="ctl" id="aside-door" data-k="aside-door">${photosWord(state.aside.length)} set aside · ${state.aside.length === 1 ? "its original is" : "their originals are"} kept safe</button>` : ""}
+      ${state.unkept?.count ? `<button type="button" class="ctl" id="unkept" data-k="unkept">${takesWord(state.unkept.count)} you didn't keep · ${sizeWord(state.unkept.bytes)}</button>` : ""}</div>` : ""}`; });
   $("#aside-door")?.addEventListener("click", openAside);
+  $("#unkept")?.addEventListener("click", clearUnkept);
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
     el.addEventListener("click", () => { state.tab = el.dataset.tab; renderAlbum(); }));
   $("#add-photo").addEventListener("click", () => $("#file-input").click());
@@ -479,6 +484,40 @@ function renderAlbum() {
       if (el.matches(":focus-visible")) play();   // focus was restored by the render above
     }
   });
+}
+/* ---------- the takes nobody kept ---------- */
+const takesWord = n => n === 1 ? "1 take" : `${n} takes`;
+function sizeWord(bytes) {
+  if (bytes < 1e5) return "under 0.1 MB";
+  return bytes < 1e9 ? `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
+}
+// The ids sent are the ones that were counted in this dialog, so nothing newer can go with them.
+async function clearUnkept() {
+  let u;
+  try { u = await api("/api/takes/unkept"); }
+  catch (err) { return showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message); }
+  const left = u.left_over, open = u.undecided;
+  if (!u.count) { state.unkept = u; renderAlbum(); return showToast("There are no unkept takes."); }
+  const choice = await quietModal(`
+    <h2 class="hx modal-title">Clear the takes you didn't keep?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      They leave this computer for good. Your photos and the imaginings you kept stay.
+      ${open.count ? `<br>${open.count === 1 ? "1 of them is" : `${open.count} of them are`} on prints where you haven't chosen one yet.` : ""}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      ${left.count && open.count ? `<button type="button" class="secondary" data-val="left">Clear ${takesWord(left.count)} beside a kept one (${sizeWord(left.bytes)})</button>` : ""}
+      <button type="button" class="secondary" data-val="all">Clear ${u.count === 1 ? "1 take" : `all ${u.count} takes`} (${sizeWord(u.bytes)})</button>
+      <button type="button" class="keep-btn ready" data-val="" data-first>Leave them</button>
+    </div>`, false, {alert: true, back: "unkept"});
+  if (!choice) return;
+  const ids = choice === "left" ? left.clip_ids : [...left.clip_ids, ...open.clip_ids];
+  let said;
+  try {
+    const r = await api("/api/takes/clear", {method: "POST", headers: JSON_HEADERS, body: JSON.stringify({clip_ids: ids, confirm_count: ids.length})});
+    said = `Cleared ${takesWord(r.cleared)}. That freed ${sizeWord(r.bytes_freed)}.`;
+  } catch (err) { said = err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message; }
+  await refreshPhotos().catch(() => {});
+  if (state.screen === "album") { renderAlbum(); focusKey("unkept", "top"); }
+  showToast(said);
 }
 /* ================= Set aside: removed photos, waiting ================= */
 // design_proposals/2026-12-04/set-aside.html. A removed photo waits here until it is brought
@@ -517,7 +556,7 @@ function renderAside() {
           </div>
         </div>`).join("") : `<div class="empty">Nothing is set aside.</div>`}
     </div>
-    ${n > 1 ? `<div class="mono album-foot" style="margin-top:0;display:flex;gap:18px"><span>${n} ORIGINALS WAITING</span>
+    ${n > 1 ? `<div class="mono album-foot" style="margin-top:0"><span>${n} ORIGINALS WAITING</span>
       <button type="button" class="ctl" id="lose-all" data-k="lose-all">DELETE ALL ${n} FOR GOOD…</button></div>` : ""}`;
   }, "aside-back");
   $("#aside-back").addEventListener("click", closeAside);
@@ -1593,10 +1632,10 @@ document.addEventListener("drop", e => {
   renderAlbum();
   setInterval(async () => {  // quiet refresh keeps DEVELOPING badges honest
     if (state.screen === "album" && !state.developing) {
-      const before = JSON.stringify([state.photos, state.albums, state.aside]);
+      const shelf = () => JSON.stringify([state.photos, state.albums, state.aside, state.unkept]), before = shelf();
       try {
         await refreshPhotos();
-        if (state.screen === "album" && JSON.stringify([state.photos, state.albums, state.aside]) !== before) renderAlbum();
+        if (state.screen === "album" && shelf() !== before) renderAlbum();
       } catch {}
     }
   }, 15000);
