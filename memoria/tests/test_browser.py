@@ -20,6 +20,7 @@ host, Content-Security-Policy violation, or traceback in the server log (see the
 fixture).
 
 """
+import hashlib
 import io
 import json
 import os
@@ -378,10 +379,19 @@ class Reverie:
         for needle in RAW_EXCEPTION_TEXT:
             assert needle not in text, f"raw exception text {needle!r} is visible in the page"
 
-    def api(self, path: str):
-        r = self.page.request.get(self.server.url + path)
-        assert r.ok, f"GET {path} -> {r.status}"
+    def api(self, path: str, body=None, method="POST"):
+        """Ask the server directly: a GET, or `method` with a JSON body."""
+        r = self.page.request.fetch(self.server.url + path, **({"method": method, "data": body} if body is not None else {}))
+        assert r.ok, f"{method if body is not None else 'GET'} {path} -> {r.status}"
         return r.json()
+
+    def add_quietly(self, caption: str, album: str | None = None) -> str:
+        """A photo added without the page (reload to see it). Each caption gives its own picture."""
+        color = tuple(hashlib.sha256(caption.encode()).digest()[:3])
+        r = self.page.request.post(self.server.url + "/api/photos", params={"caption": caption, **({"album_id": album} if album else {})},
+                                   multipart={"file": {"name": "p.jpg", "mimeType": "image/jpeg", "buffer": jpeg(color)}})
+        assert r.ok, r.text()
+        return r.json()["id"]
 
 
 # ------------------------------------------------------------------ fixtures
@@ -1126,6 +1136,133 @@ def test_a_silent_kept_clip_can_be_watched_full_size(rv):
     page.keyboard.press("Escape")
     expect(rv.modal).to_have_count(0)
     expect(watch).to_be_focused()
+
+
+def test_finding_a_print_by_its_caption(rv):
+    page = rv.page
+    for i in range(11):
+        rv.add_quietly(f"print number {i}")
+    rv.goto()
+    expect(page.locator("#find")).to_have_count(0)                  # a small shoebox needs no search
+    kitchen, summer = rv.add_quietly("Grandma's kitchen, Été 1984"), rv.add_quietly("summer kitchen")
+    rv.goto()
+    expect(rv.prints).to_have_count(13)
+    find = page.locator("#find")
+    find.press_sequentially("KITCHEN ete")
+    expect(find).to_have_value("KITCHEN ete")                       # nothing was redrawn under the typing
+    expect(find).to_be_focused()
+    expect(rv.print_(kitchen)).to_be_visible()
+    expect(rv.print_(summer)).to_be_hidden()
+    expect(page.locator("#found")).to_have_text("1 FOUND")
+    assert page.locator(".print:visible").count() == 1
+
+    rv.open(kitchen)                                                # it is still there on the way back
+    rv.back_to_album()
+    expect(find).to_have_value("KITCHEN ete")
+    assert page.locator(".print:visible").count() == 1
+
+    find.fill("volcano")
+    expect(page.locator("#found")).to_have_text("NO CAPTION HERE HAS THAT")
+    find.press("Escape")
+    expect(find).to_have_value("")
+    expect(page.locator("#found")).to_have_text("")
+    assert page.locator(".print:visible").count() == 13
+    find.fill("summer")
+    page.locator("#clear-find").click()
+    expect(find).to_be_focused()
+    expect(page.locator("#clear-find")).to_be_hidden()
+    assert page.locator(".print:visible").count() == 13
+    assert not [u for u in rv.request_urls if "kitchen" in u.lower()]
+
+
+def test_the_search_stays_inside_the_open_album_and_says_what_it_leaves_out(rv):
+    page = rv.page
+    album = rv.api("/api/albums", {"name": "Summers"})["id"]
+    for i in range(12):
+        rv.add_quietly(f"print number {i}", album if i < 2 else None)
+    rv.add_quietly("the lake house")
+    rv.goto()
+    page.locator(f'[data-tab="album:{album}"]').click()
+    expect(rv.prints).to_have_count(2)
+    page.locator("#find").fill("lake")
+    expect(page.locator("#found")).to_have_text("NO CAPTION HERE HAS THAT · 1 IN EVERYTHING")
+    page.locator('[data-tab="EVERYTHING"]').click()
+    expect(page.locator("#found")).to_have_text("1 FOUND")
+
+
+def test_putting_several_prints_in_an_album_at_once(rv):
+    page = rv.page
+    old = rv.api("/api/albums", {"name": "Attic"})["id"]
+    a, b, c, d = (rv.add_quietly(name, old if i < 2 else None) for i, name in enumerate(("one", "two", "three", "four")))
+    rv.goto()
+    page.locator("#choose").click()
+    expect(page.locator("#chosen-count")).to_have_text("Tap the prints you want")
+    expect(page.locator("#choose-album")).to_be_disabled()
+    rv.print_(a).click()
+    expect(rv.print_(a)).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".direct-header")).to_have_count(0)         # marked, not opened
+    page.locator(f'[data-tab="album:{old}"]').click()               # marks outlive a change of tab
+    rv.print_(b).click()
+    page.locator('[data-tab="EVERYTHING"]').click()
+    rv.print_(c).focus()
+    page.keyboard.press("Enter")                                    # and work from the keyboard
+    expect(page.locator("#chosen-count")).to_have_text("3 photos chosen")
+
+    page.locator("#choose-album").click()
+    expect(rv.modal.locator(".modal-title")).to_have_text("Which album do these 3 prints belong in?")
+    rv.modal.locator("#modal-input").fill("Summers")
+    rv.modal.locator("#modal-input").press("Enter")
+    expect(rv.toast).to_have_text("3 photos put in Summers.")
+    expect(page.locator(".choose-bar")).to_have_count(0)
+    expect(page.locator("#choose")).to_be_focused()
+    new = next(x for x in rv.api("/api/albums") if x["name"] == "Summers")
+    assert new["count"] == 3
+    page.locator(f'[data-tab="album:{new["id"]}"]').click()
+    expect(rv.prints).to_have_count(3)
+
+    # everything shown, nothing, and Escape leaves without moving anything
+    page.locator('[data-tab="EVERYTHING"]').click()
+    page.locator("#choose").click()
+    page.locator("#choose-all").click()
+    expect(page.locator("#chosen-count")).to_have_text("4 photos chosen")
+    expect(page.locator("#choose-all")).to_have_text("None of these")
+    page.locator("#choose-all").click()
+    expect(page.locator("#chosen-count")).to_have_text("Tap the prints you want")
+    page.keyboard.press("Escape")
+    expect(page.locator(".choose-bar")).to_have_count(0)
+    rv.open(d)                                                      # a tap opens a print again
+
+
+def test_a_film_of_an_album_is_saved(rv):
+    page = rv.page
+    album = rv.api("/api/albums", {"name": "Christmas, all of it"})["id"]
+    shots = [keep_a_take(rv, "tree")[0], keep_a_take(rv, "dinner", color=(20, 90, 20))[0]]
+    rv.api("/api/photos/album", {"photo_ids": shots[:1], "album_id": album}, method="PUT")
+    rv.goto()
+    page.locator(f'[data-tab="album:{album}"]').click()
+    expect(page.locator("#make-film")).to_have_count(0)             # one clip is no film
+    rv.api("/api/photos/album", {"photo_ids": shots, "album_id": album}, method="PUT")
+    rv.goto()
+    page.locator(f'[data-tab="album:{album}"]').click()
+    page.locator("#make-film").click()
+    expect(rv.modal.locator(".modal-title")).to_have_text("Make a film of Christmas, all of it?")
+    expect(rv.modal_button("Not now")).to_be_focused()
+    with page.expect_download() as info:
+        rv.modal_button("Make the film").click()
+    assert info.value.suggested_filename == "Christmas, all of it.mp4"
+    said = what_ffmpeg_says(info.value.path())
+    assert "Video: h264" in said and "AI-generated" in said
+    expect(rv.toast).to_have_text("The film is ready. Every part says it was imagined from a photograph.")
+
+
+def test_a_backup_that_cannot_fit_says_so_instead_of_starting(rv):
+    page = rv.page
+    rv.upload("keep me safe")
+    message = "There isn't room to pack a backup: it needs about 2.1 GB, and 300.0 MB is free on this computer. Free some space, then try again."
+    page.route("**/api/backup/space", lambda route: route.fulfill(json={"ok": False, "needed": 1, "free": 0, "message": message}))
+    page.get_by_role("button", name="BACK UP THE SHOEBOX").click()
+    expect(rv.toast).to_have_text(message)
+    assert not [u for u in rv.request_urls if u.endswith("/api/backup")]
 
 
 def test_what_people_say_is_subtitled(rv):
@@ -2729,9 +2866,9 @@ def test_first_take_says_the_model_is_loading_and_later_ones_are_timed_from_it(r
 # ------------------------------------------------------------------ a labelled copy
 
 
-def keep_a_take(rv, caption: str) -> tuple[str, str]:
+def keep_a_take(rv, caption: str, **photo) -> tuple[str, str]:
     """A photo with one kept clip, back on the album. Returns (photo id, clip id)."""
-    pid = rv.upload(caption)
+    pid = rv.upload(caption, **photo)
     (clip,) = rv.make_takes(pid, 1)
     rv.takes.first.click()
     rv.page.locator("#keep").click()

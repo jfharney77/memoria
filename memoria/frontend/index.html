@@ -34,6 +34,16 @@ button{font-family:var(--font-ui);cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ------- album (The Attic) ------- */
+.album-tools{margin:-20px var(--gutter) 26px;display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;
+  font-size:var(--type-10);color:var(--faint);letter-spacing:.08em}
+.album-tools input{width:min(260px,100%)}
+.album-tools .end{margin-left:auto}
+.choose-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;
+  padding:16px var(--gutter);background:var(--drawer);border-top:1px solid var(--kraft);box-shadow:var(--shadow-drawer)}
+.print.chosen .paper{outline:3px solid var(--safelight);outline-offset:4px}
+.print.chosen::before{content:"✓";position:absolute;top:-10px;left:-10px;z-index:3;width:28px;height:28px;display:flex;
+  align-items:center;justify-content:center;border-radius:var(--radius-12);background:var(--safelight);color:var(--on-accent);
+  font-size:var(--type-16);font-weight:700}
 .attic-header{padding:46px var(--gutter) 4px;display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
 .wordmark{font-family:var(--font-display);font-size:var(--type-42);letter-spacing:.5px}
 .wordmark span{color:var(--safelight)}
@@ -246,6 +256,7 @@ const state = {
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
   takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
   toast: "", adding: false, dragging: false,
+  find: "", chosen: null,                           // the caption search; the prints marked while choosing several (a Set)
   byTaken: readPref("reverie.order") === "taken",   // the album in the order the photos were taken
 };
 let pollTimer = null, toastTimer = null, preflightSeq = 0;
@@ -424,6 +435,8 @@ document.addEventListener("keydown", e => {
     if (modal) modal.close(null);
     else if (dev) closeDeveloping();
     else if (state.drawerOpen && state.screen === "direct") closeDrawer();
+    else if (state.screen === "album" && state.find && e.target.id === "find") clearFind();
+    else if (state.screen === "album" && state.chosen) stopChoosing();
     else return;
     e.preventDefault();
   } else if (e.key === "Tab") {
@@ -512,6 +525,8 @@ async function backupShoebox() {
       const gone = (report.findings || []).filter(f => f.code === "missing_original").length;
       if (gone) return showToast("Some original photos are missing, so no backup was made. Run the album check to see which.");
     }
+    const room = await api("/api/backup/space");
+    if (!room.ok) return showToast(room.message);
   } catch { /* the download itself will say if Reverie isn't answering */ }
   const a = document.createElement("a");
   a.href = "/api/backup"; a.download = "";
@@ -521,7 +536,8 @@ async function backupShoebox() {
 function renderAlbum() {
   const tabs = albumTabs();
   if (!tabs.some(t => t.id === state.tab)) state.tab = "EVERYTHING";
-  const prints = state.photos.filter(inTab), album = activeAlbum();
+  const prints = state.photos.filter(inTab), album = activeAlbum(), live = prints.filter(p => p.kept_clip).length;
+  const searchable = state.photos.length > SEARCH_FROM || state.find, choosable = state.photos.length > 1;
   setTitle("Reverie — the shoebox from the attic");
   keepFocus(() => { $("#app").innerHTML = `
     <header class="attic-header" tabindex="-1" data-k="top">
@@ -535,16 +551,34 @@ function renderAlbum() {
       <button type="button" class="ctl tab ${state.byTaken ? "active" : ""}" id="by-taken" data-k="by-taken" aria-pressed="${state.byTaken}" title="Oldest first. Photos with no date from the camera come last.">SORT BY DATE TAKEN</button>
       <button type="button" class="ctl tab" id="backup" data-k="backup" title="One zip of every photo, take and the database. Voice recordings are left out.">BACK UP THE SHOEBOX</button>
     </div>
-    ${album ? `<div class="mono" style="margin:-20px var(--gutter) 26px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
+    ${searchable || choosable || album ? `<div class="mono album-tools">
+      ${searchable ? `<input type="text" role="searchbox" id="find" data-k="find" value="${esc(state.find)}" placeholder="find a caption" aria-label="Find a print by its caption" autocomplete="off" spellcheck="false">
+      <button type="button" class="ctl" id="clear-find" data-k="clear-find" hidden>CLEAR</button>
+      <span id="found" role="status"></span>` : ""}
+      ${album ? `${live >= 2 ? `<button type="button" class="ctl" id="make-film" data-k="make-film">MAKE A FILM</button>` : ""}
       <button type="button" class="ctl" id="rename-album" data-k="rename-album">RENAME THIS ALBUM</button>
-      <button type="button" class="ctl" id="remove-album" data-k="remove-album">REMOVE THIS ALBUM</button></div>` : ""}
+      <button type="button" class="ctl" id="remove-album" data-k="remove-album">REMOVE THIS ALBUM</button>` : ""}
+      ${choosable ? `<button type="button" class="ctl end" id="choose" data-k="choose" aria-pressed="${!!state.chosen}">${state.chosen ? "DONE CHOOSING" : "CHOOSE SEVERAL"}</button>` : ""}</div>` : ""}
     <div class="grid">
       ${prints.length ? prints.map((p, i) => printCard(p, i)).join("")
         : `<div class="empty">The tray is empty. Add a photo and watch the memory develop.</div>`}
     </div>
     ${state.aside.length || state.unkept?.count ? `<div class="mono album-foot">
       ${state.aside.length ? `<button type="button" class="ctl" id="aside-door" data-k="aside-door">${photosWord(state.aside.length)} set aside · ${state.aside.length === 1 ? "its original is" : "their originals are"} kept safe</button>` : ""}
-      ${state.unkept?.count ? `<button type="button" class="ctl" id="unkept" data-k="unkept">${takesWord(state.unkept.count)} you didn't keep · ${sizeWord(state.unkept.bytes)}</button>` : ""}</div>` : ""}`; });
+      ${state.unkept?.count ? `<button type="button" class="ctl" id="unkept" data-k="unkept">${takesWord(state.unkept.count)} you didn't keep · ${sizeWord(state.unkept.bytes)}</button>` : ""}</div>` : ""}
+    ${state.chosen ? `<div class="choose-bar" role="region" aria-label="Choosing prints">
+      <span class="serif" style="font-size:var(--type-16)" id="chosen-count" role="status"></span>
+      <button type="button" class="secondary" id="choose-all" data-k="choose-all">All shown</button>
+      <button type="button" class="keep-btn" id="choose-album" data-k="choose-album">Put in an album</button>
+      <button type="button" class="secondary" id="choose-done" data-k="choose-done">Done</button></div>` : ""}`; });
+  filterPrints(); countChosen();
+  $("#find")?.addEventListener("input", e => { state.find = e.target.value; filterPrints(); countChosen(); });
+  $("#clear-find")?.addEventListener("click", clearFind);
+  $("#make-film")?.addEventListener("click", () => makeFilm(album));
+  $("#choose")?.addEventListener("click", () => state.chosen ? stopChoosing() : startChoosing());
+  $("#choose-all")?.addEventListener("click", chooseAll);
+  $("#choose-album")?.addEventListener("click", chosenToAlbum);
+  $("#choose-done")?.addEventListener("click", stopChoosing);
   $("#aside-door")?.addEventListener("click", openAside);
   $("#unkept")?.addEventListener("click", clearUnkept);
   document.querySelectorAll(".tab[data-tab]").forEach(el =>
@@ -561,7 +595,7 @@ function renderAlbum() {
   });
   prints.forEach((p, i) => {
     const el = $(`[data-print="${p.id}"]`);
-    el.addEventListener("click", () => openPrint(p));
+    el.addEventListener("click", () => state.chosen ? mark(p.id) : openPrint(p));
     // a thumbnail that has gone missing: show the photo itself, once
     const img = $("img", el);
     img.addEventListener("error", () => { if (img.getAttribute("src") !== shown(p)) img.src = shown(p); }, {once: true});
@@ -578,6 +612,112 @@ function renderAlbum() {
       if (el.matches(":focus-visible")) play();   // focus was restored by the render above
     }
   });
+}
+/* ---------- finding a print by its caption ---------- */
+// The cards stay where they are and the ones that don't match are hidden, so nothing is drawn
+// again while somebody types. The words never leave the page.
+const SEARCH_FROM = 12;   // no search box for a shoebox this small
+const fold = s => String(s || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+function matches(p) {
+  const text = fold(p.caption);
+  return fold(state.find).split(/\s+/).every(word => text.includes(word));
+}
+const inView = p => inTab(p) && matches(p);
+function filterPrints() {
+  const box = $("#find"); if (!box) return;
+  const typed = state.find.trim();
+  let n = 0;
+  for (const p of state.photos.filter(inTab)) {
+    const on = matches(p); n += on;
+    $(`[data-print="${CSS.escape(p.id)}"]`).hidden = !on;
+  }
+  $("#clear-find").hidden = !state.find;
+  const everywhere = state.tab === "EVERYTHING" ? 0 : state.photos.filter(matches).length;
+  const say = !typed ? "" : n ? `${n} FOUND` : "NO CAPTION HERE HAS THAT" + (everywhere ? ` · ${everywhere} IN EVERYTHING` : "");
+  if ($("#found").textContent !== say) $("#found").textContent = say;
+}
+function clearFind() {
+  state.find = ""; $("#find").value = ""; filterPrints(); countChosen(); $("#find").focus();
+  if (state.photos.length <= SEARCH_FROM) renderAlbum();
+}
+/* ---------- choosing several prints, to put them in an album ---------- */
+// Only albums: nothing here removes a photo.
+function startChoosing() { state.chosen = new Set(); renderAlbum(); }
+function stopChoosing() { state.chosen = null; renderAlbum(); focusKey("choose"); }
+function mark(id) {
+  if (!state.chosen.delete(id)) state.chosen.add(id);
+  showMarks();
+}
+function chooseAll() {
+  const shownIds = state.photos.filter(inView).map(p => p.id), all = shownIds.every(id => state.chosen.has(id));
+  shownIds.forEach(id => all ? state.chosen.delete(id) : state.chosen.add(id));
+  showMarks();
+}
+function showMarks() {
+  document.querySelectorAll("[data-print]").forEach(el => {
+    const on = state.chosen.has(el.dataset.print);
+    el.classList.toggle("chosen", on); el.setAttribute("aria-pressed", String(on));
+  });
+  countChosen();
+}
+function chosenPhotos() { return state.photos.filter(p => state.chosen?.has(p.id)); }
+function countChosen() {
+  if (!state.chosen) return;
+  const n = chosenPhotos().length, seen = state.photos.filter(inView), go = $("#choose-album"), all = $("#choose-all");
+  const say = n ? `${photosWord(n)} chosen` : "Tap the prints you want";
+  if ($("#chosen-count").textContent !== say) $("#chosen-count").textContent = say;
+  go.disabled = !n; go.classList.toggle("ready", !!n); go.classList.toggle("waiting", !n);
+  all.disabled = !seen.length;
+  all.textContent = seen.length && seen.every(p => state.chosen.has(p.id)) ? "None of these" : "All shown";
+}
+async function chosenToAlbum() {
+  const photos = chosenPhotos(), n = photos.length;
+  if (!n) return;
+  const same = photos.every(p => (p.album_id || null) === (photos[0].album_id || null));
+  const to = await askAlbum(n === 1 ? "Which album does this print belong in?" : `Which album do these ${n} prints belong in?`,
+    same ? photos[0].album_id || null : undefined, "choose-album");
+  if (!to) return;
+  try {
+    const albumId = await to.id();
+    await api("/api/photos/album", {method: "PUT", headers: JSON_HEADERS,
+      body: JSON.stringify({photo_ids: photos.map(p => p.id), album_id: albumId})});
+    state.chosen = null;
+    await refreshPhotos().catch(() => {});
+    const a = state.albums.find(x => x.id === albumId);
+    if (state.screen === "album") { renderAlbum(); focusKey("choose", "top"); }
+    showToast(a ? `${photosWord(n)} put in ${a.name}.` : `${photosWord(n)} ${n === 1 ? "is" : "are"} loose in the shoebox again.`);
+  } catch (err) {
+    await refreshPhotos().catch(() => {});
+    if (state.screen === "album") renderAlbum();
+    showToast(err instanceof TypeError ? `Nothing was moved. ${CANT_REACH}` : "Nothing was moved: " + err.message);
+  }
+}
+/* ---------- one film of an album's kept clips ---------- */
+async function makeFilm(a) {
+  let plan;
+  try { plan = await api(`/api/albums/${a.id}/film/plan`); }
+  catch (err) { return showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message); }
+  const all = plan.clips + plan.tender;
+  const choice = all < 2 ? "" : await quietModal(`
+    <h2 class="hx modal-title">Make a film of ${esc(a.name)}?</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
+      ${plan.clips > 1 ? `Its ${plan.clips} live prints` : "Its live prints"} one after the other, oldest photo first, as one video file. Every part says it was imagined from a photograph.
+      ${plan.tender ? `<b>${plan.tender === 1 ? "1 print marked tender is" : `${plan.tender} prints marked tender are`} left out</b> unless you ask for ${plan.tender === 1 ? "it" : "them"}.` : ""}
+      ${plan.missing ? `${plan.missing === 1 ? "1 clip's file is" : `${plan.missing} clips' files are`} missing from this computer.` : ""}</div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      ${plan.clips > 1 ? `<button type="button" class="keep-btn ready" data-val="0">Make the film</button>` : ""}
+      ${plan.tender ? `<button type="button" class="secondary" data-val="1">With the tender ${plan.tender === 1 ? "one" : "ones"} too</button>` : ""}
+      <button type="button" class="secondary" data-val="" data-first>Not now</button>
+    </div>`, false, {back: "make-film"});
+  if (all < 2) return showToast("A film needs at least two live prints whose clips are on this computer.");
+  if (choice !== "0" && choice !== "1") return;
+  showToast("Making the film… a few seconds for each clip.", true);
+  try {
+    await downloadCopy(`/api/albums/${a.id}/film?tender=${choice}`, "reverie-film.mp4");
+    showToast("The film is ready. Every part says it was imagined from a photograph.");
+  } catch (err) {
+    showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message || COPY_FAILED);
+  }
 }
 /* ---------- the takes nobody kept ---------- */
 const takesWord = n => n === 1 ? "1 take" : `${n} takes`;
@@ -726,9 +866,10 @@ function printCard(p, i) {
   const dims = p.width > 0 && p.height > 0 ? ` width="${Number(p.width)}" height="${Number(p.height)}"` : "";
   const name = [p.caption || "Photo with no caption", p.date,
     p.tender ? "tender" : live ? "live" : p.developing ? "developing" : ""].filter(Boolean).join(", ");
+  const chosen = state.chosen?.has(p.id);
   return `
-    <div class="print ${p.tender ? "tender" : ""}" data-print="${esc(p.id)}" data-k="print:${esc(p.id)}"
-         role="button" tabindex="0" aria-label="${esc(name)}"
+    <div class="print ${p.tender ? "tender" : ""} ${chosen ? "chosen" : ""}" data-print="${esc(p.id)}" data-k="print:${esc(p.id)}"
+         role="button" tabindex="0" ${state.chosen ? `aria-pressed="${chosen}"` : ""} aria-label="${esc(name)}"
          style="transform:rotate(${rot}deg);margin-top:${mt}px">
       ${tape ? `<div class="tape" style="left:${tape.left};transform:translateX(-50%) rotate(${tape.rot}deg)">${esc(p.date)}</div>` : ""}
       <div class="paper">
@@ -1002,6 +1143,18 @@ function copyName(header, fallback) {  // the name the server chose, from Conten
   try { if (star) return decodeURIComponent(star[1]); } catch {}
   return plain?.[1] || fallback;
 }
+// The file is handed to the browser as a download from this page: nothing is opened or left behind.
+async function downloadCopy(path, fallback) {
+  const r = await fetch(path);
+  if (!r.ok) {
+    const detail = (await r.json().catch(() => ({}))).detail;
+    throw new Error(typeof detail === "string" && detail ? detail : COPY_FAILED);
+  }
+  const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+  a.href = url; a.download = copyName(r.headers.get("Content-Disposition"), fallback);
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 async function saveCopy() {
   const p = state.photo, clip = p?.kept_clip;
   if (!clip) return;
@@ -1035,16 +1188,8 @@ async function saveCopy() {
   if (format !== "mp4" && format !== "gif") return;
   showToast("Making the copy…", true);
   try {
-    const r = await fetch(`/api/clips/${encodeURIComponent(clip.id)}/export?format=${format}&mark=${mark || format === "gif" ? 1 : 0}`);
-    if (!r.ok) {
-      const detail = (await r.json().catch(() => ({}))).detail;
-      throw new Error(typeof detail === "string" && detail ? detail : COPY_FAILED);
-    }
-    // The file is handed to the browser as a download from this page: nothing is opened or left behind.
-    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
-    a.href = url; a.download = copyName(r.headers.get("Content-Disposition"), `reverie-imagining.${format}`);
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    await downloadCopy(`/api/clips/${encodeURIComponent(clip.id)}/export?format=${format}&mark=${mark || format === "gif" ? 1 : 0}`,
+      `reverie-imagining.${format}`);
     showToast(format === "gif" ? "The copy is ready. It shows that it was imagined from a photograph."
       : mark ? "The copy is ready. It says, inside and in the corner, that it was imagined from a photograph."
       : "The copy is ready. Inside, the file says it was imagined from a photograph.");
@@ -1145,29 +1290,38 @@ function albumLabel(p) {
   return a ? `ALBUM: ${a.name.toUpperCase()}` : "PUT IN AN ALBUM";
 }
 const JSON_HEADERS = {"Content-Type": "application/json"};
-async function chooseAlbum() {
-  const p = state.photo;
+// Asks for an album: one there is, a new one, or none (loose). `now` is the one the prints are
+// in (null loose, undefined mixed). Resolves null when cancelled, else {id()}: id() makes the
+// album if it is new, and may fail.
+async function askAlbum(title, now, back) {
   const chip = (val, label, on) => `<button type="button" class="ctl chip ${on ? "on" : ""}" data-val="${esc(val)}" aria-pressed="${on}" ${on ? "data-first" : ""}>${esc(label)}</button>`;
   const choice = await quietModal(`
-    <h2 class="hx modal-title">Which album does this print belong in?</h2>
+    <h2 class="hx modal-title">${esc(title)}</h2>
     <div role="group" aria-label="Albums" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
-      ${state.albums.map(a => chip(`__album__:${a.id}`, a.name, a.id === p.album_id)).join("")}
-      ${chip("__loose__", "Loose in the shoebox", !p.album_id)}
+      ${state.albums.map(a => chip(`__album__:${a.id}`, a.name, a.id === now)).join("")}
+      ${chip("__loose__", "Loose in the shoebox", now === null)}
     </div>
     <input type="text" id="modal-input" maxlength="60" placeholder="or name a new album, e.g. Summers" style="margin-bottom:18px">
     <div style="display:flex;gap:12px">
       <button type="button" class="keep-btn ready" data-val="__input__">Start a new album</button>
       <button type="button" class="secondary" data-val="__cancel__">Cancel</button>
-    </div>`, false, {back: "photo-album"});
-  if (choice === null || !choice.trim() || state.photo !== p) return;
-  let albumId = null;
+    </div>`, false, {back});
+  if (choice === null || !choice.trim()) return null;
+  return {async id() {
+    if (choice === "__loose__") return null;
+    if (choice.startsWith("__album__:")) return choice.slice("__album__:".length);
+    const same = state.albums.find(a => a.name.toLowerCase() === choice.trim().replace(/\s+/g, " ").toLowerCase());
+    return same ? same.id : (await api("/api/albums", {method: "POST", headers: JSON_HEADERS,
+      body: JSON.stringify({name: choice})})).id;
+  }};
+}
+async function chooseAlbum() {
+  const p = state.photo;
+  const to = await askAlbum("Which album does this print belong in?", p.album_id || null, "photo-album");
+  if (!to || state.photo !== p) return;
+  let albumId;
   try {
-    if (choice.startsWith("__album__:")) albumId = choice.slice("__album__:".length);
-    else if (choice !== "__loose__") {
-      const same = state.albums.find(a => a.name.toLowerCase() === choice.trim().replace(/\s+/g, " ").toLowerCase());
-      albumId = same ? same.id : (await api("/api/albums", {method: "POST", headers: JSON_HEADERS,
-        body: JSON.stringify({name: choice})})).id;
-    }
+    albumId = await to.id();
     await api(`/api/photos/${p.id}/album`, {method: "PUT", headers: JSON_HEADERS,
       body: JSON.stringify({album_id: albumId})});
   } catch (err) {

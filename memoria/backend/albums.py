@@ -98,6 +98,22 @@ def assign(conn, photo_id: str, album_id: str | None) -> None:
     conn.execute("UPDATE photos SET album_id=? WHERE id=?", (album_id, photo_id))
 
 
+def assign_many(conn, photo_ids, album_id: str | None) -> int:
+    """Put these photos in one album (None: loose), all of them or none. Returns how many."""
+    ids = list(dict.fromkeys(photo_ids or []))
+    if not ids:
+        raise AlbumError(400, "Choose at least one photo first.")
+    if album_id is not None:
+        get(conn, album_id)
+    moved = sum(conn.execute("UPDATE photos SET album_id=? WHERE id=? AND removed_at IS NULL",
+                             (album_id, photo_id)).rowcount for photo_id in ids)
+    if moved != len(ids):  # the caller's transaction is rolled back with this
+        gone = len(ids) - moved
+        raise AlbumError(404, f"{gone} of those photos {'is' if gone == 1 else 'are'} not in the shoebox any more, "
+                              "so none of them was moved.")
+    return moved
+
+
 def filter_sql(album: str | None) -> tuple[str, tuple]:
     """The extra WHERE clause for GET /api/photos?album=: one album's id, or LOOSE."""
     if not album:

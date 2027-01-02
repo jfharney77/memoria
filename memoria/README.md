@@ -36,6 +36,10 @@ Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded 
 
 **CHANGE THE LOOK** on a kept print lays another era over the same imagining, or takes the look off, in a few seconds. Each take with a look keeps its plain picture for this, which about doubles the space it uses. Clips made before this was added can't be changed.
 
+## Albums
+
+**CHOOSE SEVERAL** marks prints with a tap and puts them in an album together. With an album open, **MAKE A FILM** joins its kept clips into one MP4, oldest photo first, each part marked "imagined from a photograph". Prints marked tender are left out unless you ask for them. Above 12 photos a search box finds prints by caption.
+
 ## Removing photos
 
 **REMOVE FROM THE SHOEBOX** sets a photo aside: its original and the imagining you kept stay on this computer, and other takes are discarded. The line under the album, "1 photo set aside", opens the Set aside screen, where **Bring back** returns the print as it was and **DELETE FOR GOOD…** removes the original and its imagining permanently.
@@ -59,6 +63,7 @@ backend/generation/audio.py  scene ambience backends + ffmpeg muxing (off by def
 backend/generation/sound.py  lays ambience and lines under a finished take
 backend/generation/subtitles.py  the line a person says: when it shows, and drawing it into a copy
 backend/generation/prompts.py  prompt compiler (snapshot-tested in tests/test_prompts.py)
+backend/generation/film.py   one labelled film of an album's kept clips
 backend/albums.py            albums: one per photo; removing one never removes a photo
 backend/originals.py         immutable, content-addressed store for uploaded photos
 frontend/index.html          the album UI
@@ -76,9 +81,10 @@ data/                        originals, clips, database (created at runtime)
 ```bash
 python scripts/album_check.py check                  # is anything missing, damaged or stray?
 python scripts/album_check.py backup /mnt/usb/album  # make or update a verified copy
+python scripts/album_check.py restore /mnt/usb/album # put one back (a folder, or the page's zip)
 ```
 
-Both take the data dir from `--data`, else `MEMORIA_DATA`, else `data/`.
+All three take the data dir from `--data`, else `MEMORIA_DATA`, else `data/`.
 
 `check` only reads: it opens the database read-only and never writes, creates or chmods anything in the data dir. It hashes every original against its name (`--quick` skips that), looks for photos without their file, finished takes without a playable video, files nothing accounts for, voices without their recording, and runs SQLite's own integrity checks. Exit code 0 is clean, 1 means something needs attention, 2 means the data dir can't be read. `--json` prints the same report for scripts, and `GET /api/health/album` returns it from the running app (quick by default, `?full=1` to hash).
 
@@ -88,7 +94,8 @@ Both take the data dir from `--data`, else `MEMORIA_DATA`, else `data/`.
 - Files that have left the album (discarded takes, purged photos) stay in the backup until you pass `--prune`. The summary says how many.
 - Voice recordings are included. `--no-voices` leaves out the recordings and their rows in the copied database.
 - The destination must be an empty folder or an earlier backup (it holds a `BACKUP.json`), and can't be inside the data dir.
+- It looks first whether the disk has room for what is still to be copied, and says how much is missing instead of stopping halfway.
 
-To restore, stop the app and copy the backup folder back as `data/`.
+`restore <backup>` takes a backup folder or the zip the page saves. Stop the app first. It checks the backup (every original hashed), copies it into a new folder beside the data dir, checks that too, and only then puts it in place, with originals read-only again. If there is already an album it refuses, unless you pass `--replace`: then the old one is renamed to `data.before-restore-<date>` and kept. It never deletes one. `--force` restores a damaged or unfinished backup as far as it goes.
 
-From the page, **BACK UP THE SHOEBOX** in the album's tab row saves the same verified copy as one zip (`GET /api/backup`), without voice recordings, which never leave the app over the web. To restore it, stop the app, unzip it into an empty folder, run `check --data` on that folder, and start the app with `MEMORIA_DATA` pointing at it (`RESTORE.txt` in the zip says the same).
+From the page, **BACK UP THE SHOEBOX** in the album's tab row saves the same verified copy as one zip (`GET /api/backup`), without voice recordings, which never leave the app over the web. The page says so first when there isn't room to pack it. To restore it, stop the app and run `restore` on the zip (`RESTORE.txt` in it says the same).
