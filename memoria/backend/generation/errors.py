@@ -8,7 +8,7 @@ import errno
 import socket
 import urllib.error
 
-from backend.generation.video import OutOfVRAM
+from backend.generation.video import CloudTooSlow, OutOfVRAM
 
 INTERRUPTED = ("The computer stopped Reverie while this take was being made. "
                "Choose Imagine again to make it from the start.")
@@ -50,6 +50,9 @@ def friendly(exc: BaseException, settings: dict | None = None) -> str:
         if isinstance(e, OutOfVRAM) or "out of memory" in text:
             return ("Your graphics card ran out of memory making this take. "
                     + _oom_remedy(settings))
+        if isinstance(e, CloudTooSlow):
+            return ("fal.ai took too long over this take, so Reverie stopped waiting and went on to "
+                    "the next one. fal.ai may still charge for it. Try again later, or choose Sketch.")
         if isinstance(e, OSError) and e.errno == errno.ENOSPC:
             return ("The disk is full, so the take couldn't be saved. "
                     "Free up some space, then try again.")

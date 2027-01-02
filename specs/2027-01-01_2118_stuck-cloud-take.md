@@ -20,8 +20,7 @@ waits inside that call, every other take waits behind it, and STOP MAKING THIS d
    and for the same overall limit. Either one ends the take at once, whatever the call is doing.
 2. If a submit that was given up on answers late, its request is cancelled at fal.ai, so an
    abandoned take isn't left running on the bill.
-3. The download is written under a temporary name and renamed, so a late one can't leave a file
-   that looks finished.
+3. A download that was given up on removes whatever it had written when it ends.
 4. A take that ran out of time says so: fal.ai took too long, Reverie went on to the next one,
    and fal.ai may still charge for it. Until now it blamed the internet connection.
 

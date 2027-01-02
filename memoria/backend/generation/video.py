@@ -14,6 +14,7 @@ where stage is one of STAGES and progress is 0..1 within that stage (or None).
 """
 import gc
 import os
+import threading
 import time
 import re
 from functools import lru_cache
@@ -51,6 +52,10 @@ FRAMES_FOR_SECONDS = {5: 121, 3: 73}
 
 class OutOfVRAM(RuntimeError):
     """The GPU ran out of memory. Memory has already been freed when this is raised."""
+
+
+class CloudTooSlow(TimeoutError):
+    """fal.ai didn't answer, or didn't finish the take, inside FAL_TIMEOUT_SECONDS."""
 
 
 class Cancelled(Exception):
@@ -169,7 +174,7 @@ def generate(image_path: str, prompt: str, out_path: str, backend: str = "local"
     report["seed"] = seed
     if backend == "fal":
         return _generate_fal(image_path, prompt, out_path, settings or {}, on_stage,
-                             negative_prompt, seed)
+                             negative_prompt, seed, report)
     return _generate_local(image_path, prompt, out_path, settings, on_stage, report,
                            negative_prompt, seed)
 
@@ -340,8 +345,64 @@ def _fal_arguments(model: str, image_url: str, prompt: str, negative_prompt: str
     return args
 
 
+CLOUD_CHECK_SECONDS = 1.0  # how often a call to fal.ai is looked in on
+
+
+def _beside(call, deadline: float, tick, late=None):
+    """Run a blocking call to fal.ai beside the worker and return its answer. The worker looks
+    in every CLOUD_CHECK_SECONDS: tick() raises when the take was stopped, and past the
+    deadline CloudTooSlow is raised. The call itself can't be killed, so when it is given up
+    on and ends anyway, late(answer, or None if it failed) tidies up after it."""
+    box, ended, lock = {}, threading.Event(), threading.Lock()
+
+    def work():
+        try:
+            box["answer"] = call()
+        except BaseException as exc:
+            box["error"] = exc
+        with lock:
+            ended.set()
+            given_up = box.get("given_up")
+        if given_up and late:
+            try:
+                late(box.get("answer"))
+            except Exception:
+                pass
+
+    threading.Thread(target=work, daemon=True, name="reverie-cloud").start()
+    try:
+        while not ended.wait(CLOUD_CHECK_SECONDS):
+            tick()
+            if time.monotonic() > deadline:
+                raise CloudTooSlow("fal.ai did not answer in time")
+    except BaseException:
+        with lock:
+            done_anyway = ended.is_set()
+            box["given_up"] = True
+        if done_anyway and late:
+            late(box.get("answer"))
+        raise
+    if "error" in box:
+        raise box["error"]
+    return box["answer"]
+
+
+def _cancel_quietly(handle):
+    try:
+        handle.cancel()
+    except Exception:
+        pass
+
+
+def _unlink_quietly(path: str):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
 def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, on_stage,
-                  negative_prompt: str, seed: int) -> str:
+                  negative_prompt: str, seed: int, report: dict | None = None) -> str:
     """Hosted generation via fal.ai. Set FAL_KEY, optionally FAL_MODEL.
 
     fal.ai renames and retires endpoints (the old default, fal-ai/wan-i2v, was gone by
@@ -356,6 +417,10 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
         raise RuntimeError("Set FAL_KEY to use the cloud backend.")
 
     on_stage("generating", None)
+    # One limit for the whole take: a stalled cloud must not hold the only worker forever.
+    deadline = time.monotonic() + (_env_int("FAL_TIMEOUT_SECONDS", 900) or 900)
+    def waiting():  # also where a stop request lands
+        on_stage("generating", None)
     # Send a re-encoded copy, never the original file: no EXIF (location, device), and
     # no larger than the cloud models use anyway.
     with tempfile.TemporaryDirectory(prefix="reverie-fal-") as tmp:
@@ -364,33 +429,34 @@ def _generate_fal(image_path: str, prompt: str, out_path: str, settings: dict, o
         from PIL import Image
         with Image.open(upload) as im:
             size = im.size
-        image_url = fal_client.upload_file(upload)
+        image_url = _beside(lambda: fal_client.upload_file(upload), deadline, waiting)
     model = settings.get("model") or os.getenv("FAL_MODEL", DEFAULT_FAL_MODEL)
-    handle = fal_client.submit(
-        model,
-        arguments=_fal_arguments(model, image_url, prompt, negative_prompt, seed, size),
-    )
-    # Poll with a deadline: a stalled cloud queue must not hold the only worker forever.
-    deadline = time.monotonic() + (_env_int("FAL_TIMEOUT_SECONDS", 900) or 900)
+    # A submit that answers after it was given up on is a take fal.ai is making for nobody.
+    handle = _beside(lambda: fal_client.submit(
+        model, arguments=_fal_arguments(model, image_url, prompt, negative_prompt, seed, size)),
+        deadline, waiting, late=lambda h: h and _cancel_quietly(h))
+    if report is not None:
+        report["cloud_model"] = model  # it has been sent, so it counts (app.cloud_takes)
     try:
-        while not isinstance(handle.status(), Completed):
+        while not isinstance(_beside(handle.status, deadline, waiting), Completed):
             if time.monotonic() > deadline:
-                raise TimeoutError("fal.ai did not finish the take in time")
-            on_stage("generating", None)  # also where a stop request lands
+                raise CloudTooSlow("fal.ai did not finish the take in time")
+            waiting()
             time.sleep(2)
+        result = _beside(handle.get, deadline, waiting)
     except BaseException:
-        try:
-            handle.cancel()
-        except Exception:
-            pass
+        # beside as well, and not waited for long: a hung cancel must not hold the worker either
+        cancel = threading.Thread(target=_cancel_quietly, args=(handle,), daemon=True)
+        cancel.start()
+        cancel.join(5)
         raise
-    result = handle.get()
     on_stage("encoding", None)
     video = result.get("video") if isinstance(result, dict) else None
     video_url = video.get("url") if isinstance(video, dict) else None
     if not isinstance(video_url, str) or not video_url.startswith("https://"):
         raise RuntimeError("fal.ai returned no video for this model")
-    _download(video_url, out_path)
+    _beside(lambda: _download(video_url, out_path), deadline, lambda: on_stage("encoding", None),
+            late=lambda _: _unlink_quietly(out_path))
     return out_path
 
 
