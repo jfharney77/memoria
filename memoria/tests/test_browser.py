@@ -1128,6 +1128,16 @@ def test_a_silent_kept_clip_can_be_watched_full_size(rv):
     expect(watch).to_be_focused()
 
 
+def test_a_backup_that_cannot_fit_says_so_instead_of_starting(rv):
+    page = rv.page
+    rv.upload("keep me safe")
+    message = "There isn't room to pack a backup: it needs about 2.1 GB, and 300.0 MB is free on this computer. Free some space, then try again."
+    page.route("**/api/backup/space", lambda route: route.fulfill(json={"ok": False, "needed": 1, "free": 0, "message": message}))
+    page.get_by_role("button", name="BACK UP THE SHOEBOX").click()
+    expect(rv.toast).to_have_text(message)
+    assert not [u for u in rv.request_urls if u.endswith("/api/backup")]
+
+
 def test_what_people_say_is_subtitled(rv):
     page, server = rv.page, rv.server
     pid = rv.upload("christmas morning")

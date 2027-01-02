@@ -512,6 +512,8 @@ async function backupShoebox() {
       const gone = (report.findings || []).filter(f => f.code === "missing_original").length;
       if (gone) return showToast("Some original photos are missing, so no backup was made. Run the album check to see which.");
     }
+    const room = await api("/api/backup/space");
+    if (!room.ok) return showToast(room.message);
   } catch { /* the download itself will say if Reverie isn't answering */ }
   const a = document.createElement("a");
   a.href = "/api/backup"; a.download = "";

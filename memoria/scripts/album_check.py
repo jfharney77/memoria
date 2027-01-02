@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Check a Memoria album for damage, and make verified backups of it.
+"""Check a Memoria album for damage, make verified backups of it, and restore one.
 
     python scripts/album_check.py check [--json] [--quick]
     python scripts/album_check.py backup <destination> [--prune] [--force] [--no-voices] [--json]
+    python scripts/album_check.py restore <backup folder or .zip> [--replace] [--force] [--json]
 
 The data dir comes from --data, else MEMORIA_DATA, else data/ next to the app.
 
@@ -14,6 +15,10 @@ anything under the data dir. Exit code 0 means clean, 1 means something needs at
 (sqlite3 backup API), then every file, each copied to a temp name, verified and renamed.
 It writes only inside the destination.
 
+`restore` checks a backup (a folder, or the zip the page saves), copies it into a new folder
+beside the data dir, checks that, and only then puts it in place. An album that is already
+there is refused, or with --replace renamed and kept. It never deletes or overwrites one.
+
 Standard library only. Pillow is used when present to see whether a photo that has no
 hash yet (a legacy upload) still opens.
 """
@@ -21,11 +26,15 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import stat
 import sys
+import tempfile
 import time
-from pathlib import Path
+import zipfile
+import zlib
+from pathlib import Path, PurePosixPath
 
 TOOL = "album_check"
 TOOL_VERSION = "1.0"
@@ -38,6 +47,7 @@ READ_ONLY = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 WRITE_BITS = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
 TMP_SUFFIX = ".backup-tmp"
 MIN_MP4_BYTES = 32
+ROOM_MARGIN = 50 * 2 ** 20  # left free on top of what has to be copied (or 5%, if that is more)
 HEX = set("0123456789abcdef")
 
 # code: (severity, what it is, what to do). A "problem" makes the exit code 1; a "note" doesn't.
@@ -98,6 +108,15 @@ class Unreadable(Exception):
     """The data dir or its database can't be read at all."""
 
 
+class NoRoom(Exception):
+    """The disk can't hold the copy. Raised before anything is written."""
+
+    def __init__(self, needed: int, free: int):
+        super().__init__(f"there isn't room for it: it needs about {human(needed)}, and {human(free)} is free. "
+                         "Nothing was written. Free some space, or choose another disk.")
+        self.needed, self.free = needed, free
+
+
 # ------------------------------------------------------------------ helpers
 
 def sha256_file(path) -> str:
@@ -144,6 +163,33 @@ def walk(root: Path) -> list[tuple[str, Path, os.stat_result]]:
             if stat.S_ISREG(st.st_mode):
                 out.append((p.relative_to(root).as_posix(), p, st))
     return out
+
+
+def album_files(data: Path, tree: str) -> list[tuple[str, Path, os.stat_result]]:
+    """The files of one of the album's folders. clips/exports/ holds copies made for saving
+    (generation/export.py), remade on request, so they are neither checked nor backed up."""
+    root = data / tree
+    return [f for f in (walk(root) if root.is_dir() else [])
+            if not (tree == "clips" and f[0].startswith("exports/"))]
+
+
+def free_bytes(where: Path) -> int | None:
+    """Free space on the disk a path is on, or will be on. None when it can't be told."""
+    where = Path(where)
+    while not where.exists() and where != where.parent:
+        where = where.parent
+    try:
+        return shutil.disk_usage(where).free
+    except OSError:
+        return None
+
+
+def check_room(copying: int, database: int, where: Path) -> dict:
+    """{needed, free, ok} for a copy of that many bytes. An update with no file to copy only
+    rewrites the database, so it asks for no margin."""
+    needed = database + (copying + max(copying // 20, ROOM_MARGIN) if copying else 0)
+    free = free_bytes(where)
+    return {"needed": needed, "free": free, "ok": free is None or free >= needed}
 
 
 def human(n: int) -> str:
@@ -241,7 +287,7 @@ def _check(data: Path, conn, deep: bool) -> dict:
         else:
             add(code, path=rel, bytes=size)
 
-    files = {t: walk(data / t) if (data / t).is_dir() else [] for t in TREES}
+    files = {t: album_files(data, t) for t in TREES}
     on_disk = {t: {rel: (p, st) for rel, p, st in files[t]} for t in TREES}
 
     # ---- the database itself
@@ -643,6 +689,24 @@ def _now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
 
+def backup_room(data: Path, dest: Path, voices: bool = True) -> dict:
+    """Is there room at dest for what a backup would still have to copy?"""
+    copying = 0
+    for tree in TREES if voices else [t for t in TREES if t != "voices"]:
+        for rel, src, st in album_files(data, tree):
+            if is_partial(src.name):
+                continue
+            dst = dest / tree / rel
+            if os.path.lexists(dst):  # the same question _backup_file() asks
+                there = os.lstat(dst)
+                if (tree == "photos" or (tree == "originals" and there.st_size == st.st_size)
+                        or _same_stat(st, there)):
+                    continue
+            copying += st.st_size
+    db = data / DB_NAME
+    return check_room(copying, db.stat().st_size if db.is_file() else 0, dest)
+
+
 def backup(data, dest, prune: bool = False, force: bool = False, voices: bool = True) -> tuple[int, dict]:
     """Copy the album at `data` into `dest`. Returns (exit code, summary).
     Raises Unreadable for anything that should stop before a byte is written."""
@@ -659,6 +723,10 @@ def backup(data, dest, prune: bool = False, force: bool = False, voices: bool = 
         if os.listdir(dest) and read_manifest(dest) is None:
             raise Unreadable(f"the destination {dest} has files in it but no {MANIFEST}, so it is not an "
                              "earlier backup. Choose an empty folder or an earlier backup.")
+
+    room = backup_room(data, dest, voices)
+    if not room["ok"]:
+        raise NoRoom(room["needed"], room["free"])
 
     source = check_album(data, deep=True)
     summary = {
@@ -693,7 +761,7 @@ def backup(data, dest, prune: bool = False, force: bool = False, voices: bool = 
     trees = [t for t in TREES if voices or t != "voices"]
     in_source = set()
     for tree in trees:
-        for rel, src, st in (walk(data / tree) if (data / tree).is_dir() else []):
+        for rel, src, st in album_files(data, tree):
             if is_partial(src.name):
                 summary["partial_skipped"] += 1
                 continue
@@ -847,6 +915,227 @@ def render_backup(s: dict) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ restore
+
+# What makes a backup unfit to restore without --force: photos would be lost or the database
+# is in doubt. Anything else the check finds is passed on, not a reason to refuse.
+UNFIT = ("backup_incomplete", "missing_original", "corrupt_original", "unreadable_photo", "db_integrity",
+         "bad_reference")
+MENDED = ("writable_original",)  # put right by the restore itself
+
+
+def _unfit(report: dict) -> list[dict]:
+    return [f for f in report["findings"] if f["code"] in UNFIT]
+
+
+def _remove_tree(folder: Path):
+    """Delete a folder this run made (its originals may already be read-only)."""
+    for dirpath, _, names in os.walk(folder):
+        for name in names:
+            try:
+                os.chmod(os.path.join(dirpath, name), 0o600)
+            except OSError:
+                pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def _in_use(db_path: Path) -> bool:
+    """Is something writing to this database right now? (An app that is idle can't be seen.)"""
+    if not db_path.is_file():
+        return False
+    try:
+        conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=rw", uri=True, timeout=0.2, isolation_level=None)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("ROLLBACK")
+        finally:
+            conn.close()
+    except sqlite3.OperationalError as exc:
+        return "locked" in str(exc) or "busy" in str(exc)
+    except sqlite3.Error:
+        pass  # damaged, which may be why a backup is being restored
+    return False
+
+
+def _zip_members(zf: zipfile.ZipFile) -> list[tuple[zipfile.ZipInfo, str]]:
+    """The album's files in a zip as (entry, path). Raises Unreadable for any entry that could
+    land outside the folder it is unpacked into."""
+    members = []
+    for info in zf.infolist():
+        name = info.filename
+        path = PurePosixPath(name)
+        kind = stat.S_IFMT(info.external_attr >> 16)
+        if (path.is_absolute() or ".." in path.parts or "\\" in name or ":" in name or "\0" in name
+                or kind not in (0, stat.S_IFREG, stat.S_IFDIR)):
+            raise Unreadable(f"the zip holds {name!r}, which a backup never does. Nothing was unpacked.")
+        if info.is_dir():
+            continue
+        parts = path.parts
+        if name in (DB_NAME, MANIFEST) or (len(parts) > 1 and parts[0] in TREES and parts[:2] != ("clips", "exports")):
+            members.append((info, path.as_posix()))
+    return members
+
+
+def _unpack(source: Path, work: Path):
+    """The album's files from a zip into work, each checked against the zip's own checksum."""
+    try:
+        with zipfile.ZipFile(source) as zf:
+            members = _zip_members(zf)
+            if DB_NAME not in {rel for _, rel in members}:
+                raise Unreadable(f"{source} has no {DB_NAME} in it: it is not a backup of an album")
+            room = check_room(sum(i.file_size for i, _ in members), 0, work)
+            if not room["ok"]:
+                raise NoRoom(room["needed"], room["free"])
+            for info, rel in members:
+                dst = work / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(info) as src, open(dst, "xb") as out:  # x: an entry never replaces another
+                    shutil.copyfileobj(src, out, 1 << 20)
+                    out.flush()
+                    os.fsync(out.fileno())
+                try:
+                    when = time.mktime((*info.date_time, 0, 0, -1))
+                    os.utime(dst, (when, when))
+                except (ValueError, OverflowError):
+                    pass  # a date no clock has: the file keeps today's
+    except FileExistsError as exc:
+        raise Unreadable(f"{source} holds the same file twice. Nothing was restored.") from exc
+    except (zipfile.BadZipFile, RuntimeError, EOFError, NotImplementedError, zlib.error) as exc:
+        raise Unreadable(f"{source} is damaged or isn't a zip that can be read ({exc}). Nothing was restored.") from exc
+
+
+def _copy_backup(source: Path, work: Path):
+    """The album's files from a backup folder into work, each verified as a backup's copies are."""
+    retained = set((read_manifest(source) or {}).get("retained") or [])
+    files = [(f"{tree}/{rel}", p, st) for tree in TREES for rel, p, st in album_files(source, tree)
+             if not is_partial(p.name) and f"{tree}/{rel}" not in retained]
+    room = check_room(sum(st.st_size for *_, st in files), (source / DB_NAME).stat().st_size, work)
+    if not room["ok"]:
+        raise NoRoom(room["needed"], room["free"])
+    _snapshot_db(source, work, True)
+    for rel, src, st in files:
+        dst = work / rel
+        tmp, _, _ = _copy_to_temp(src, dst, stat.S_IMODE(st.st_mode) | stat.S_IRUSR | stat.S_IWUSR)
+        os.replace(tmp, dst)
+
+
+def _settle(work: Path):
+    """What a restored album should look like: the manifest and the files the backup was only
+    keeping from before are gone, and originals are read-only again."""
+    for rel in (read_manifest(work) or {}).get("retained") or []:
+        path = work / rel
+        if PurePosixPath(rel).parts[:1] and PurePosixPath(rel).parts[0] in TREES and ".." not in rel and path.is_file():
+            path.unlink()
+    (work / MANIFEST).unlink(missing_ok=True)
+    for _, path, _ in album_files(work, "originals"):
+        os.chmod(path, READ_ONLY)
+
+
+def restore(source, data, replace: bool = False, force: bool = False) -> tuple[int, dict]:
+    """Put a backup back as the album at `data`. Returns (exit code, summary). Until the last
+    step, a rename, everything happens in a new folder beside it; on any failure that folder
+    goes and `data` is as it was."""
+    source, data = Path(source).resolve(), Path(data).resolve()
+    zipped = source.is_file()
+    if not zipped and not source.is_dir():
+        raise Unreadable(f"there is no backup at {source}")
+    if source == data or source.is_relative_to(data) or (not zipped and data.is_relative_to(source)):
+        raise Unreadable(f"the backup {source} and the album {data} are one inside the other. Move the backup out first.")
+    if data.exists() and not data.is_dir():
+        raise Unreadable(f"{data} is a file, not a folder")
+    occupied = data.is_dir() and bool(os.listdir(data))
+    if occupied and not replace:
+        raise Unreadable(f"there is already something in {data}. With --replace it is renamed and kept beside the "
+                         "restored album; nothing in it is deleted.")
+    if occupied and _in_use(data / DB_NAME):
+        raise Unreadable("Reverie is using the album right now. Stop it, then run this again.")
+
+    summary = {"tool": TOOL, "version": TOOL_VERSION, "source": str(source), "destination": str(data),
+               "forced": force, "refused": None, "set_aside": None, "made_at": None, "voices_included": True,
+               "backup_findings": [], "destination_check": None, "restored": False}
+
+    def fit(report: dict) -> bool:
+        summary["backup_findings"] = [{k: f[k] for k in ("code", "title", "count", "severity")}
+                                      for f in report["findings"]
+                                      if f["severity"] == "problem" and f["code"] not in MENDED]
+        manifest = report.get("backup") or {}
+        summary["made_at"] = manifest.get("finished_at")
+        bad = _unfit(report)
+        if bad and not force:
+            summary["refused"] = ("The backup itself has problems: "
+                                  + "; ".join(f"{f['title'].lower()} ({f['count']})" for f in bad)
+                                  + ". Nothing was restored. Use an earlier backup, or pass --force to restore "
+                                    "what is there.")
+        return summary["refused"] is None
+
+    if not zipped and not fit(check_album(source, deep=True)):
+        return 1, summary
+
+    data.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f"{data.name}.restoring-", dir=data.parent))
+    try:
+        if zipped:
+            _unpack(source, work)
+            if not fit(check_album(work, deep=True)):
+                _remove_tree(work)
+                return 1, summary
+        else:
+            _copy_backup(source, work)
+        manifest = read_manifest(work if zipped else source) or {}
+        summary["voices_included"] = manifest.get("voices_included", True)
+        _settle(work)
+        after = check_album(work, deep=True)
+        if _unfit(after) and not force:
+            raise CopyError("the restored copy did not pass its check")
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(work, stat.S_IMODE(data.stat().st_mode) if data.is_dir() else 0o777 & ~umask)
+        aside = None
+        if occupied:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            aside = data.with_name(f"{data.name}.before-restore-{stamp}")
+            while aside.exists():
+                aside = aside.with_name(aside.name + "x")
+            os.rename(data, aside)
+        elif data.is_dir():
+            data.rmdir()
+        try:
+            os.rename(work, data)
+        except OSError:
+            if aside:
+                os.rename(aside, data)
+            raise
+    except OSError as exc:
+        _remove_tree(work)
+        raise CopyError(f"{exc}. {data} was not changed.") from exc
+    except BaseException:
+        _remove_tree(work)
+        raise
+    after["data_dir"] = str(data)
+    summary.update(set_aside=str(aside) if aside else None, destination_check=after, restored=True)
+    return (0 if after["ok"] else 1), summary
+
+
+def render_restore(s: dict) -> str:
+    lines = [f"Restore of {s['source']}", f"        to {s['destination']}", ""]
+    if s["refused"]:
+        return "\n".join(lines + ["Refused: " + s["refused"]])
+    t = s["destination_check"]["totals"]
+    photos = f"{t['photos_in_album']} photo{'s' if t['photos_in_album'] != 1 else ''}"
+    lines.append(f"Restored: {photos}" + (f", {t['photos_set_aside']} set aside" if t["photos_set_aside"] else "")
+                 + f", and {t['clips_done']} finished take{'s' if t['clips_done'] != 1 else ''} ({t['clips_kept']} kept)"
+                 + (f", from the backup of {s['made_at']}." if s["made_at"] else "."))
+    if s["set_aside"]:
+        lines.append(f"The album that was there is kept in {s['set_aside']}. Delete it once you're sure.")
+    if not s["voices_included"]:
+        lines.append("Voices:   recordings were not in this backup. Record them again if you use them.")
+    for f in s["backup_findings"]:
+        lines.append(f"Worth a look: {f['title']} ({f['count']}). Run check to see them.")
+    lines += ["", "Result: restored and verified. Start Reverie to see it." if s["destination_check"]["ok"]
+              else "Result: restored, but the points above need attention. Start Reverie to see it."]
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------------- cli
 
 def default_data_dir() -> Path:
@@ -859,7 +1148,7 @@ def main(argv=None) -> int:
                         help="the album's data dir (default: $MEMORIA_DATA, else data/ next to the app)")
     common.add_argument("--json", action="store_true", default=argparse.SUPPRESS,
                         help="print the result as JSON")
-    parser = argparse.ArgumentParser(description="Check a Memoria album and make verified backups of it.",
+    parser = argparse.ArgumentParser(description="Check a Memoria album and make or restore verified backups of it.",
                                      parents=[common])
     sub = parser.add_subparsers(dest="command", required=True)
     p_check = sub.add_parser("check", parents=[common], help="report anything missing, damaged or stray (read-only)")
@@ -871,6 +1160,13 @@ def main(argv=None) -> int:
     p_backup.add_argument("--force", action="store_true",
                           help="back up even when originals are missing or damaged")
     p_backup.add_argument("--no-voices", action="store_true", help="leave voice recordings out")
+    p_restore = sub.add_parser("restore", parents=[common],
+                               help="put a backup back as the album (stop Reverie first)")
+    p_restore.add_argument("backup", help="a backup folder, or the zip the page saves")
+    p_restore.add_argument("--replace", action="store_true",
+                           help="when there is already an album, rename it and keep it beside the restored one")
+    p_restore.add_argument("--force", action="store_true",
+                           help="restore what is there even when the backup is unfinished or damaged")
     args = parser.parse_args(argv)
     data = Path(getattr(args, "data", None) or default_data_dir())
     as_json = getattr(args, "json", False)
@@ -880,6 +1176,10 @@ def main(argv=None) -> int:
             report = check_album(data, deep=not args.quick)
             print(json.dumps(report, indent=2) if as_json else render(report))
             return 0 if report["ok"] else 1
+        if args.command == "restore":
+            code, summary = restore(args.backup, data, replace=args.replace, force=args.force)
+            print(json.dumps(summary, indent=2) if as_json else render_restore(summary))
+            return code
         code, summary = backup(data, args.destination, prune=args.prune, force=args.force,
                                voices=not args.no_voices)
         print(json.dumps(summary, indent=2) if as_json else render_backup(summary))
@@ -887,8 +1187,11 @@ def main(argv=None) -> int:
     except Unreadable as exc:
         print(f"album_check: {exc}", file=sys.stderr)
         return 2
+    except NoRoom as exc:
+        print(f"album_check: {exc}", file=sys.stderr)
+        return 1
     except CopyError as exc:
-        print(f"album_check: backup stopped: {exc}", file=sys.stderr)
+        print(f"album_check: {args.command} stopped: {exc}", file=sys.stderr)
         return 1
 
 

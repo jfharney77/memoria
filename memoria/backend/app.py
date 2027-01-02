@@ -2493,6 +2493,13 @@ def album_health(full: bool = False):
         raise HTTPException(503, "The album could not be checked just now.") from exc
 
 
+@app.get("/api/backup/space")
+def backup_space():
+    """Is there room to pack a backup? Asked by the page before it starts the download."""
+    from backend import backup_download
+    return backup_download.space(DATA)
+
+
 @app.get("/api/backup")
 def download_backup(request: Request):
     """The whole album as one zip (BACK UP THE SHOEBOX): album_check's verified copy, made in

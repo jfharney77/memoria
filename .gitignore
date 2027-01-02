@@ -17,6 +17,8 @@ build/
 
 # Runtime data (user photos, generated clips, SQLite db) - back up by copying data/
 memoria/data/
+memoria/data.before-restore-*/
+memoria/data.restoring-*/
 
 # OS / editor
 .DS_Store

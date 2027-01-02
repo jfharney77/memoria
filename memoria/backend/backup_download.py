@@ -24,10 +24,10 @@ CHUNK = 1 << 20
 
 RESTORE = """To restore this backup of Reverie:
 1. Stop Reverie.
-2. Unzip this archive into an empty folder.
-3. Run `python scripts/album_check.py check --data <that folder>`. If it says originals are
-   not read-only (some unzip tools drop file permissions), run chmod a-w on them.
-4. Start Reverie with MEMORIA_DATA set to that folder, or copy the folder back as data/.
+2. In Reverie's folder, run `python scripts/album_check.py restore <this zip file>`. No need to
+   unzip it. It checks the backup first. If there is already an album, add --replace: the old
+   one is renamed and kept, never deleted.
+3. Start Reverie.
 Voice recordings are not in this download; use scripts/album_check.py backup for those.
 """
 
@@ -76,6 +76,18 @@ def remove(stage: Path) -> None:
         shutil.rmtree(stage, onerror=_writable)
 
 
+def no_room(room: dict, tool) -> str:
+    return (f"There isn't room to pack a backup: it needs about {tool.human(room['needed'])}, and "
+            f"{tool.human(room['free'])} is free on this computer. Free some space, then try again.")
+
+
+def space(data: Path, parent: Path | None = None, tool=None) -> dict:
+    """Would a backup fit? {ok, needed, free, message}, looked up without copying anything."""
+    tool = tool or load_tool()
+    room = tool.backup_room(Path(data).resolve(), Path(parent or staging_root()) / STAGING_PREFIX, voices=False)
+    return {**room, "message": "" if room["ok"] else no_room(room, tool)}
+
+
 def stage(data: Path, parent: Path | None = None, tool=None) -> tuple[Path, dict]:
     """Make the verified copy in a new staging folder. Returns (folder, summary).
     Raises BackupError with a plain sentence when there is nothing good to hand out."""
@@ -86,9 +98,18 @@ def stage(data: Path, parent: Path | None = None, tool=None) -> tuple[Path, dict
         raise BackupError(500, "The backup couldn't be made: the temporary folder is inside the "
                                "album. Set TMPDIR to a folder outside it.")
     clear_stale(parent)
+    try:
+        room = tool.backup_room(data, parent / STAGING_PREFIX, voices=False)
+    except OSError:
+        room = {"ok": True}  # the copy itself says what can't be read
+    if not room["ok"]:
+        raise BackupError(507, no_room(room, tool))
     folder = Path(tempfile.mkdtemp(prefix=STAGING_PREFIX, dir=parent))
     try:
         _code, summary = tool.backup(data, folder, voices=False)
+    except tool.NoRoom as exc:  # filled up since it was looked at
+        remove(folder)
+        raise BackupError(507, no_room({"needed": exc.needed, "free": exc.free}, tool)) from exc
     except tool.Unreadable as exc:
         remove(folder)
         raise BackupError(503, "The album couldn't be read, so nothing was saved. "
