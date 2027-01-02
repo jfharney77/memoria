@@ -240,3 +240,39 @@ def test_an_old_database_gets_the_albums_table_and_column(app_module, tmp_path, 
     assert conn.execute("SELECT album_id FROM photos WHERE id='old1'").fetchone()[0] is None
     assert conn.execute("SELECT COUNT(*) FROM albums").fetchone()[0] == 0
     conn.close()
+
+
+# --------------------------------------------------------- many photos at once
+
+def move(client, photo_ids, album_id):
+    return client.put("/api/photos/album", json={"photo_ids": photo_ids, "album_id": album_id})
+
+
+def test_many_photos_move_together(client):
+    one, two, new = new_album(client), new_album(client), new_album(client)
+    a, b, c = add_photo(client, one["id"]), add_photo(client, two["id"]), add_photo(client)
+    other = add_photo(client, one["id"])
+    r = move(client, [a["id"], b["id"], c["id"], a["id"]], new["id"])    # a repeat counts once
+    assert r.status_code == 200 and r.json() == {"ok": True, "moved": 3, "album_id": new["id"]}
+    assert set(ids(client, f"?album={new['id']}")) == {a["id"], b["id"], c["id"]}
+    assert ids(client, f"?album={one['id']}") == [other["id"]] and ids(client, f"?album={two['id']}") == []
+    assert move(client, [a["id"], b["id"]], None).status_code == 200     # and back to being loose
+    assert ids(client, f"?album={new['id']}") == [c["id"]]
+
+
+def test_one_photo_that_is_gone_stops_the_whole_move(client):
+    home, new = new_album(client), new_album(client)
+    a, b = add_photo(client, home["id"]), add_photo(client, home["id"])
+    for gone in ("nope", add_photo(client, home["id"])["id"]):
+        client.delete(f"/api/photos/{gone}") if gone != "nope" else None
+        r = move(client, [a["id"], gone, b["id"]], new["id"])
+        assert r.status_code == 404
+        assert r.json()["detail"] == "1 of those photos is not in the shoebox any more, so none of them was moved."
+        assert set(ids(client, f"?album={home['id']}")) >= {a["id"], b["id"]} and ids(client, f"?album={new['id']}") == []
+
+
+def test_a_move_to_nowhere_or_of_nothing_is_refused(client):
+    a = add_photo(client)
+    assert move(client, [a["id"]], "nope").status_code == 404
+    assert move(client, [], None).status_code == 400
+    assert client.put("/api/photos/album", json={"album_id": None}).status_code == 422

@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
@@ -447,8 +447,9 @@ def _keep_plain(part: Path, clip_id: str) -> Path | None:
 
 
 def _export_copies(clip_id: str) -> list[Path]:
-    """Downloads made from a clip; they go whenever it does."""
-    return list(EXPORTS_DIR.glob(f"{_export_stem(clip_id)}-*"))
+    """Downloads made from a clip; they go whenever it does. Films of an album go too: one
+    may hold this clip, and making it again costs nothing but a moment."""
+    return [*EXPORTS_DIR.glob(f"{_export_stem(clip_id)}-*"), *EXPORTS_DIR.glob("film-*")]
 
 
 def _export_stem(clip_id: str) -> str:
@@ -1830,6 +1831,8 @@ def change_era(clip_id: str, req: EraChoice):
                 os.replace(work, final)
                 if not era:
                     plain.unlink(missing_ok=True)  # the clip is its own plain picture again
+                for copy in _export_copies(clip_id):  # they show the look it had
+                    copy.unlink(missing_ok=True)
         if not landed:
             plain.unlink(missing_ok=True)
             raise HTTPException(404, "clip not found")
@@ -1860,15 +1863,59 @@ def _sweep_exports(now: float | None = None):
             pass
 
 
+def _saved_copy(target: Path, make, still_wanted=lambda: True):
+    """Have `target` in the exports folder: the copy made earlier if it is there, else the one
+    make(temporary path) writes. Every failure leaves nothing behind and is a plain sentence."""
+    import subprocess
+    import tempfile
+    from backend.generation import export, subtitles
+
+    with _export_locks_guard:
+        lock = _export_locks.setdefault(target.name, threading.Lock())
+    try:
+        with lock:  # two requests for the same copy: the second waits and is given the first's
+            _sweep_exports()
+            if target.is_file():
+                try:
+                    os.utime(target)  # in use: keep it another day
+                except OSError:
+                    pass
+                return
+            tmp = None
+            try:
+                EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+                fd, tmp = tempfile.mkstemp(dir=EXPORTS_DIR, suffix=".part")
+                os.close(fd)
+                make(tmp)
+                os.chmod(tmp, 0o644)
+                with _originals_lock:  # a removal can't slip in between the question and the rename
+                    if not still_wanted():
+                        raise HTTPException(409, "The album changed while that was being made. Try again.")
+                    os.replace(tmp, target)
+            except export.Unavailable:
+                raise HTTPException(503, "Reverie can't make copies on this computer yet (ffmpeg is missing).")
+            except subtitles.CannotDraw as exc:
+                raise HTTPException(500, str(exc))
+            except (subprocess.SubprocessError, OSError, RuntimeError, ValueError):
+                raise HTTPException(500, "Reverie couldn't make that copy just now. Try again in a moment.")
+            finally:
+                if tmp and os.path.exists(tmp):
+                    try:
+                        os.unlink(tmp)
+                    except OSError:
+                        pass
+    finally:
+        with _export_locks_guard:
+            _export_locks.pop(target.name, None)
+
+
 @app.get("/api/clips/{clip_id}/export")
 def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
     """Download a finished clip as an MP4 or a looping GIF that says it is AI-generated:
     in its metadata always, and in a small visible line unless mark=0 (a GIF always has it).
     A line somebody was directed to say is drawn in as a subtitle either way."""
     import hashlib
-    import subprocess
-    import tempfile
-    from backend.generation import export, subtitles
+    from backend.generation import export
 
     fmt = format.strip().lower()
     if fmt not in export.FORMATS:
@@ -1901,44 +1948,15 @@ def export_clip(clip_id: str, format: str = "mp4", mark: str = "1"):
     digest = hashlib.sha256(repr((c["id"], stat.st_mtime_ns, stat.st_size, fmt, marked, caption, made_on,
                                   export.label(made_on), export.MARK_TEXT, cues)).encode()).hexdigest()[:20]
     target = originals.guard_derivative(EXPORTS_DIR / f"{_export_stem(clip_id)}-{digest}{ext}")
-    with _export_locks_guard:
-        lock = _export_locks.setdefault(target.name, threading.Lock())
-    try:
-        with lock:  # two requests for the same copy: the second waits and is given the first's
-            _sweep_exports()
-            if target.is_file():
-                try:
-                    os.utime(target)  # in use: keep it another day
-                except OSError:
-                    pass
-            else:
-                tmp = None
-                try:
-                    EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-                    fd, tmp = tempfile.mkstemp(dir=EXPORTS_DIR, suffix=".part")
-                    os.close(fd)
-                    if fmt == "gif":
-                        export.export_gif(str(source), tmp, made_on=made_on, cues=cues)
-                    else:
-                        export.export_mp4(str(source), tmp, title=caption or "An imagining made with Reverie",
-                                          made_on=made_on, mark=marked, cues=cues)
-                    os.chmod(tmp, 0o644)
-                    os.replace(tmp, target)
-                except export.Unavailable:
-                    raise HTTPException(503, "Reverie can't make copies on this computer yet (ffmpeg is missing).")
-                except subtitles.CannotDraw as exc:
-                    raise HTTPException(500, str(exc))
-                except (subprocess.SubprocessError, OSError, RuntimeError, ValueError):
-                    raise HTTPException(500, "Reverie couldn't make that copy just now. Try again in a moment.")
-                finally:
-                    if tmp and os.path.exists(tmp):
-                        try:
-                            os.unlink(tmp)
-                        except OSError:
-                            pass
-    finally:
-        with _export_locks_guard:
-            _export_locks.pop(target.name, None)
+
+    def make(tmp: str):
+        if fmt == "gif":
+            export.export_gif(str(source), tmp, made_on=made_on, cues=cues)
+        else:
+            export.export_mp4(str(source), tmp, title=caption or "An imagining made with Reverie",
+                              made_on=made_on, mark=marked, cues=cues)
+
+    _saved_copy(target, make)
     return FileResponse(target, media_type=media_type,
                         headers={"Content-Disposition": export.content_disposition(caption, ext),
                                  "Cache-Control": "no-store"})
@@ -2471,6 +2489,80 @@ def rename_album(album_id: str, req: AlbumName):
 @app.delete("/api/albums/{album_id}")
 def delete_album(album_id: str):
     return {"ok": True, "photos_loosened": _album_call(albums.remove, album_id)}
+
+
+class AlbumMove(BaseModel):
+    photo_ids: list[str] = Field(max_length=5000)
+    album_id: str | None = None  # None = loose in the shoebox
+
+
+@app.put("/api/photos/album")
+def set_photos_album(req: AlbumMove):
+    return {"ok": True, "moved": _album_call(albums.assign_many, req.photo_ids, req.album_id), "album_id": req.album_id}
+
+
+# ------------------------------------------------------------- a film of an album
+
+def _film_plan(album_id: str, tender: bool) -> dict:
+    """What a film of this album would hold: its kept clips, oldest photo first."""
+    with db() as conn:
+        try:
+            album = albums.get(conn, album_id)
+        except albums.AlbumError as exc:
+            raise HTTPException(exc.status, exc.message) from exc
+        rows = conn.execute(
+            "SELECT clips.*, photos.tender AS is_tender FROM photos JOIN clips ON clips.photo_id = photos.id"
+            " AND clips.kept = 1 AND clips.status = 'done'"
+            " WHERE photos.removed_at IS NULL AND photos.album_id = ?"
+            f" ORDER BY {ALBUM_ORDERS['taken'].replace('created_at', 'photos.created_at')}, photos.id",
+            (album_id,)).fetchall()
+    parts, missing = [], 0
+    for c in rows:
+        path = CLIPS_DIR / Path(c["filename"] or "").name
+        try:
+            st = path.stat()
+        except OSError:
+            missing += 1
+            continue
+        parts.append({"id": c["id"], "path": str(path), "cues": _subtitles(c), "tender": bool(c["is_tender"]),
+                      "stamp": (st.st_mtime_ns, st.st_size), "at": c["finished_at"] or c["created_at"]})
+    held_back = sum(p["tender"] for p in parts)
+    return {"name": album["name"], "parts": [p for p in parts if tender or not p["tender"]],
+            "tender": held_back, "missing": missing}
+
+
+@app.get("/api/albums/{album_id}/film/plan")
+def film_plan(album_id: str):
+    """How many kept clips a film of this album would have, and how many marked tender wait."""
+    plan = _film_plan(album_id, tender=False)
+    return {"clips": len(plan["parts"]), "tender": plan["tender"], "missing": plan["missing"]}
+
+
+@app.get("/api/albums/{album_id}/film")
+def album_film(album_id: str, tender: bool = False):
+    """Download one film of the album's kept clips (generation/film.py), labelled like any copy.
+    Photos marked tender are in it only when asked for."""
+    import hashlib
+    from backend.generation import export, film
+
+    plan = _film_plan(album_id, tender)
+    parts = plan["parts"]
+    if len(parts) < 2:
+        raise HTTPException(409, "A film needs at least two live prints in the album."
+                            + (" The ones marked tender were left out." if plan["tender"] and not tender else ""))
+    made_on = time.strftime("%Y-%m-%d", time.localtime(max(p["at"] for p in parts)))
+
+    def digest(plan: dict) -> str:  # everything the film depends on
+        return hashlib.sha256(repr((plan["name"], made_on, export.label(made_on), export.MARK_TEXT,
+                                    [(p["id"], p["stamp"], p["cues"]) for p in plan["parts"]])).encode()).hexdigest()[:20]
+
+    name = digest(plan)
+    target = originals.guard_derivative(EXPORTS_DIR / f"film-{name}.mp4")
+    _saved_copy(target, lambda tmp: film.make_film(parts, tmp, title=plan["name"], made_on=made_on),
+                still_wanted=lambda: digest(_film_plan(album_id, tender)) == name)
+    return FileResponse(target, media_type="video/mp4",
+                        headers={"Content-Disposition": export.content_disposition(plan["name"], ".mp4"),
+                                 "Cache-Control": "no-store"})
 
 
 @app.put("/api/photos/{photo_id}/album")
