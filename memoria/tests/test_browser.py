@@ -1661,16 +1661,16 @@ def test_purging_originals_names_the_count_and_needs_it_confirmed(rv):
     expect(rv.toast).to_have_text("Removed from the shoebox. The original photo is kept safe.")
     assert originals[first].exists()
 
-    # removing the second: the confirmation counts every set-aside photo, this one included
+    # removing the second: the question is about this photo only, and says the other is safe
     rv.open(second)
     page.locator("#remove-photo").click()
     rv.modal_button("Remove").click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Delete the original too?")
-    expect(rv.modal).to_contain_text("2 photos removed from the shoebox are still kept safe on this "
-                                     "computer, including this one.")
-    expect(rv.modal).to_contain_text("2 photos will be lost for good")
+    expect(rv.modal).to_contain_text("The original photo is still kept safe on this computer.")
+    expect(rv.modal).to_contain_text("1 photo will be lost for good")
     expect(rv.modal).to_contain_text("There is no copy to bring back.")
+    expect(rv.modal).to_contain_text("The other photo you set aside earlier is not touched.")
 
     # the API refuses a purge whose confirm_count is not the number of photos lost
     wrong = page.request.post(f"{server.url}/api/originals/purge",
@@ -1683,24 +1683,24 @@ def test_purging_originals_names_the_count_and_needs_it_confirmed(rv):
     assert not_removed.status == 400
     assert all(p.exists() for p in originals.values())
 
-    # the button carries the count, and sends it
+    # the button carries the count, and sends this photo alone
     with page.expect_response(lambda r: r.url.endswith("/api/originals/purge")) as info:
-        rv.modal_button("Delete 2 photos forever").click()
+        rv.modal_button("Delete 1 photo forever").click()
     assert info.value.status == 200
-    sent = info.value.request.post_data_json
-    assert sent["confirm_count"] == 2 and sorted(sent["photo_ids"]) == sorted([first, second])
+    assert info.value.request.post_data_json == {"photo_ids": [second], "confirm_count": 1}
     purged = info.value.json()
-    assert (purged["ok"], purged["photos_lost"], purged["files_deleted"]) == (True, 2, 2)
+    assert (purged["ok"], purged["photos_lost"], purged["files_deleted"]) == (True, 1, 1)
     rv.toast.wait_for()
-    expect(rv.toast).to_have_text("2 photos deleted for good.")
+    expect(rv.toast).to_have_text("1 photo deleted for good.")
 
-    assert not originals[first].exists() and not originals[second].exists()
-    assert originals[keeper].exists()
-    assert rv.api("/api/originals/pending")["count"] == 0
+    assert not originals[second].exists()
+    assert originals[first].exists() and originals[keeper].exists()
+    assert [p["id"] for p in rv.api("/api/originals/pending")["photos"]] == [first]
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(keeper)).to_be_visible()
+    assert page.request.post(f"{server.url}/api/photos/{first}/restore").ok
     page.reload()
-    expect(rv.prints).to_have_count(1)
+    expect(rv.prints).to_have_count(2)
 
 
 # ------------------------------------------------------------------ 7. thumbnails in the album
