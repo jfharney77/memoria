@@ -190,7 +190,6 @@ def _part_file(a): (a.root / "clips" / f"{a.c2}.part.mp4").write_bytes(MP4)
 def _sound_temp(a): (a.root / "clips" / "gone.part.mp4.sound.mp4").write_bytes(MP4)
 def _era_temp(a): (a.root / "clips" / "tmpab12cd.mp4").write_bytes(MP4)
 def _thumb_temp(a): (a.root / "thumbs" / "tmpx.part").write_bytes(b"x")
-def _kept_photo_set_aside(a): a.sql("UPDATE photos SET removed_at=5 WHERE id=?", (a.p1,)); a.sql("DELETE FROM clips WHERE id=?", (a.c2,)); a.f2.unlink()
 def _take_photo_set_aside(a): a.sql("UPDATE clips SET photo_id=? WHERE id=?", (a.photo(removed=True)[0], a.c2))
 def _orphan_thumb(a): (a.root / "thumbs" / "ab").mkdir(); (a.root / "thumbs" / "ab" / ("ab" * 32 + ".jpg")).write_bytes(b"x")
 def _orphan_legacy(a): (a.root / "photos" / "purged.jpg").write_bytes(make_jpeg())
@@ -211,7 +210,7 @@ def _unfinished_backup(a): (a.root / "BACKUP.json").write_text('{"status": "in p
     (_clip_not_video, "clip_not_video"), (_clip_too_short, "clip_not_video"),
     (_orphan_clip, "orphan_clip"), (_part_file, "stray_partial"), (_sound_temp, "stray_partial"),
     (_era_temp, "stray_partial"), (_thumb_temp, "stray_partial"),
-    (_kept_photo_set_aside, "kept_clip_photo_gone"), (_take_photo_set_aside, "clip_photo_gone"),
+    (_take_photo_set_aside, "clip_photo_gone"),
     (_orphan_thumb, "orphan_thumb"), (_orphan_legacy, "orphan_legacy"),
     (_legacy_missing, "missing_original"), (_legacy_unreadable, "unreadable_photo"),
     (_voice_no_wav, "voice_missing_file"), (_wav_no_voice, "voice_orphan_file"),
@@ -267,6 +266,20 @@ def test_kept_clip_whose_photo_row_is_gone(album):
     found = problems(album.root)
     assert {"kept_clip_photo_gone", "db_foreign_keys"} <= found
     assert "clip_photo_gone" not in found
+
+
+def test_a_kept_clip_whose_photo_row_is_gone_is_a_problem(album):
+    album.sql("UPDATE clips SET photo_id='nobody' WHERE id=?", (album.c1,))
+    assert "kept_clip_photo_gone" in problems(album.root)
+
+
+def test_a_kept_clip_waiting_with_its_set_aside_photo_is_a_note(album):
+    album.sql("DELETE FROM clips WHERE id=?", (album.c2,))
+    album.f2.unlink()
+    album.sql("UPDATE photos SET removed_at=5 WHERE id=?", (album.p1,))
+    assert problems(album.root) == set() and "set_aside_clip" in notes(album.root)
+    album.f1.unlink()  # it is still checked like any other finished take
+    assert problems(album.root) == {"clip_missing"}
 
 
 def test_set_aside_photo_keeps_its_original_without_complaint(album):

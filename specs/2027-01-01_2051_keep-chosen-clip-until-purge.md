@@ -18,7 +18,7 @@ in the cloud.
 ## Spec
 
 1. Removing a photo deletes its takes except a finished, kept one. That clip's row and file
-   stay. The response gains `clip_kept` (true or false); `derivatives_removed` counts only
+   stay; the day-old download copies made from it do not. The response gains `clip_kept` (true or false); `derivatives_removed` counts only
    what was removed.
 2. Restoring the photo brings the print back live, with the same clip.
 3. A purge deletes the clip rows of the photos it deletes in the same transaction, and their

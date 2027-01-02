@@ -1621,6 +1621,7 @@ def test_removing_a_photo_sets_it_aside_and_keeps_the_original(rv):
     expect(rv.modal.locator(".modal-title")).to_have_text("Delete the original too?")
     expect(rv.modal).to_contain_text("The original photo is still kept safe on this computer.")
     expect(rv.modal).to_contain_text("1 photo will be lost for good")
+    expect(rv.modal).not_to_contain_text("other photo")
     expect(rv.modal_button("Delete 1 photo forever")).to_be_visible()
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(pid)).to_have_count(0)

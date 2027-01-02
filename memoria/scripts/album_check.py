@@ -86,6 +86,7 @@ FINDINGS = {
     "backup_incomplete": ("problem", "This folder is a backup that did not finish",
                           "Run the backup again to the same destination."),
     "set_aside": ("note", "Set-aside photos still holding their originals (expected until purged)", ""),
+    "set_aside_clip": ("note", "Chosen clips waiting with their set-aside photos (expected until purged)", ""),
     "legacy_adopted": ("note", "Legacy copies in data/photos already adopted into the originals store", ""),
     "legacy_not_adopted": ("note", "Legacy photos in data/photos not adopted yet (the app adopts them when it starts)", ""),
     "backup_retained": ("note", "Files this backup keeps that the album no longer has (backup --prune removes them)", ""),
@@ -357,7 +358,9 @@ def _check(data: Path, conn, deep: bool) -> dict:
             elif on_disk["clips"][name][1].st_size < MIN_MP4_BYTES or not looks_like_mp4(on_disk["clips"][name][0]):
                 add("clip_not_video", **where, bytes=on_disk["clips"][name][1].st_size)
         owner = photo_by_id.get(c.get("photo_id"))
-        if owner is None or owner.get("removed_at") is not None:
+        if owner is not None and owner.get("removed_at") is not None and c.get("kept") and status == "done":
+            add("set_aside_clip", clip_id=cid, photo_id=owner["id"], path=f"clips/{name}")
+        elif owner is None or owner.get("removed_at") is not None:
             add("kept_clip_photo_gone" if c.get("kept") else "clip_photo_gone",
                 clip_id=cid, photo_id=c.get("photo_id"),
                 detail="the photo row is gone" if owner is None else "the photo is set aside")

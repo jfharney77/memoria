@@ -799,7 +799,8 @@ async function removePhoto() {
   const ok = await quietModal(`
     <h2 class="hx modal-title">Remove this print?</h2>
     <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
-      Every imagining of it is discarded now. You'll be asked separately about the original photo.</div>
+      ${p.kept_clip ? "The imagining you kept stays with the photo until you delete it for good. Any other takes are discarded now."
+        : "Every imagining of it is discarded now."} You'll be asked separately about the original photo.</div>
     <div style="display:flex;gap:12px">
       <button type="button" class="keep-btn ready" data-val="remove">Remove</button>
       <button type="button" class="secondary" data-val="" data-first>Keep it</button>
@@ -818,9 +819,9 @@ async function removePhoto() {
   const purge = await quietModal(`
     <h2 class="hx modal-title">Delete the original too?</h2>
     <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:18px">
-      The original photo is still kept safe on this computer.
+      The original photo is still kept safe on this computer${res.clip_kept ? ", with the imagining you kept" : ""}.
       Deleting it means <b>1 photo will be lost for good</b>. There is no copy to bring back.
-      ${others > 0 ? `The ${others === 1 ? "other photo" : `${others} other photos`} you set aside earlier ${others === 1 ? "is" : "are"} not touched.` : ""}</div>
+      ${res.clip_kept ? "The imagining goes with it." : ""} ${others > 0 ? `The ${others === 1 ? "other photo" : `${others} other photos`} you set aside earlier ${others === 1 ? "is" : "are"} not touched.` : ""}</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       <button type="button" class="secondary" data-val="purge">Delete 1 photo forever</button>
       <button type="button" class="keep-btn ready" data-val="" data-first>Keep the original safe</button>
