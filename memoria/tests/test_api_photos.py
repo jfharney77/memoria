@@ -838,7 +838,7 @@ def test_faces_for_a_set_aside_photo_is_404(app_module, client, no_insightface):
 
 @pytest.fixture()
 def fake_insightface(app_module, monkeypatch):
-    """A stand-in face detector (neither insightface nor OpenCV is needed): `found`
+    """A stand-in face detector (insightface isn't needed): `found`
     holds the boxes it reports; `made` and `looked` record how it was used."""
     import types
     state = types.SimpleNamespace(found=[], made=[], looked=[])
@@ -852,16 +852,16 @@ def fake_insightface(app_module, monkeypatch):
             self.made.update(ctx_id=ctx_id, det_size=det_size)
 
         def get(self, img):
-            state.looked.append(img.path)
             return [types.SimpleNamespace(bbox=b) for b in state.found]
 
-    def imread(path):
-        return types.SimpleNamespace(shape=(200, 400, 3), path=path)
+    def pixels(path):
+        state.looked.append(str(path))
+        return types.SimpleNamespace(shape=(200, 400, 3))
 
     monkeypatch.setitem(sys.modules, "insightface", types.ModuleType("insightface"))
     monkeypatch.setitem(sys.modules, "insightface.app",
                         types.SimpleNamespace(FaceAnalysis=FaceAnalysis))
-    monkeypatch.setitem(sys.modules, "cv2", types.SimpleNamespace(imread=imread))
+    monkeypatch.setattr(app_module, "_face_pixels", pixels)
     monkeypatch.setattr(app_module, "_fa_cache", {})
     return state
 

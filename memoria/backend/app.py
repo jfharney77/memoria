@@ -2088,22 +2088,22 @@ def photo_faces(photo_id: str):
         cached = conn.execute(
             "SELECT * FROM faces WHERE photo_id=? ORDER BY idx", (photo_id,)
         ).fetchall()
+        cached = _renumber_faces(conn, photo_id, cached)
     if cached:  # idx -1 marks "looked, found nobody", so detection isn't repeated
         return [{"idx": f["idx"], "name": f["name"], "l": f["l"], "t": f["t"], "w": f["w"], "h": f["h"]}
                 for f in cached if f["idx"] >= 0]
     try:
-        from insightface.app import FaceAnalysis
-        import cv2
+        from insightface.app import FaceAnalysis  # noqa: F401
     except ImportError:
         return []
-    img = cv2.imread(str(_photo_path(photo_id)))
-    if img is None:
+    img = _face_pixels(_photo_path(photo_id))
+    if img is None:  # not remembered: it may open another day (pillow_heif installed since)
         return []
     fa = _face_analyzer()
     ih, iw = img.shape[:2]
     faces = []
-    for i, f in enumerate(fa.get(img)):
-        x1, y1, x2, y2 = f.bbox
+    for i, (x1, y1, x2, y2) in enumerate(sorted(
+            (f.bbox for f in fa.get(img)), key=lambda b: (b[0] + b[2], b[1] + b[3]))):  # left to right
         faces.append({"idx": i, "name": f"Person {i + 1}",
                       "l": 100 * x1 / iw, "t": 100 * y1 / ih,
                       "w": 100 * (x2 - x1) / iw, "h": 100 * (y2 - y1) / ih})
@@ -2116,6 +2116,36 @@ def photo_faces(photo_id: str):
                 (photo_id, i, f["name"], f["l"], f["t"], f["w"], f["h"]),
             )
     return faces
+
+
+def _face_pixels(path: Path):
+    """The photo as the detector wants it (rows x columns x blue, green, red), read the way the
+    rest of the app reads photos: HEIC included, and upright, so boxes sit where faces show."""
+    from PIL import Image, ImageOps
+    if path.suffix.lower() in HEIF_EXTS:
+        _heif_ready()
+    try:
+        import numpy as np
+        with Image.open(path) as im:
+            rgb = np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+    except Exception:
+        return None
+    return np.ascontiguousarray(rgb[:, :, ::-1])
+
+
+def _renumber_faces(conn, photo_id: str, faces: list) -> list:
+    """Photos looked at before people were numbered from left to right are put in that order
+    once, unless somebody in them has been given a name: then nothing moves."""
+    found = [f for f in faces if f["idx"] >= 0]
+    if not all(re.fullmatch(r"Person \d+", f["name"] or "") for f in found):
+        return faces
+    ordered = sorted(found, key=lambda f: (2 * f["l"] + f["w"], 2 * f["t"] + f["h"]))
+    if ordered == found:
+        return faces
+    conn.execute("DELETE FROM faces WHERE photo_id=?", (photo_id,))
+    conn.executemany("INSERT INTO faces (photo_id, idx, name, l, t, w, h) VALUES (?,?,?,?,?,?,?)",
+                     [(photo_id, i, f"Person {i + 1}", f["l"], f["t"], f["w"], f["h"]) for i, f in enumerate(ordered)])
+    return conn.execute("SELECT * FROM faces WHERE photo_id=? ORDER BY idx", (photo_id,)).fetchall()
 
 
 class FaceName(BaseModel):
