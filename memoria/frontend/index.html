@@ -179,6 +179,8 @@ button{font-family:var(--font-ui);cursor:pointer}
 .modal{background:var(--raised);border:1px solid var(--kraft);border-radius:var(--radius-12);padding:24px 26px;
   max-width:380px;width:calc(100% - 48px);box-shadow:var(--shadow-modal)}
 .modal-title{font-family:var(--font-display);font-size:var(--type-18);margin-bottom:10px}
+.modal.cinema{max-width:min(1280px,calc(100vw - 48px));max-height:calc(100vh - 32px);overflow-y:auto}
+.modal.cinema video{display:block;width:100%;max-height:74vh;object-fit:contain;margin-bottom:16px;background:var(--raised)}
 .modal.wide{max-width:640px;max-height:calc(100vh - 48px);overflow-y:auto}
 .recipe{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin-bottom:20px;align-items:baseline}
 .recipe dt{font-family:var(--font-mono);font-size:var(--type-10);letter-spacing:.1em;color:var(--muted);white-space:nowrap}
@@ -239,6 +241,7 @@ const state = {
   cloudMonth: null,                                 // Restore takes sent to fal.ai this month
   unkept: null,                                     // finished takes nobody kept, and the space they use
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
+  picked: {}, heldTapped: null,                     // what was chosen for this photo (see drafts below)
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
   takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
@@ -246,6 +249,47 @@ const state = {
   byTaken: readPref("reverie.order") === "taken",   // the album in the order the photos were taken
 };
 let pollTimer = null, toastTimer = null, preflightSeq = 0;
+
+/* ---------------- drafts: what was typed for a photo and not used yet ---------------- */
+// Kept in this browser only, for the photos touched last. Nothing here reaches the server
+// until IMAGINE is pressed.
+const DRAFTS = "reverie.drafts", DRAFTS_KEPT = 40;
+function readDrafts() {
+  try { const d = JSON.parse(readPref(DRAFTS) || "{}"); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+  catch { return {}; }
+}
+function writeDrafts(all) {
+  const kept = Object.entries(all).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0)).slice(0, DRAFTS_KEPT);
+  writePref(DRAFTS, JSON.stringify(Object.fromEntries(kept)));
+}
+function saveDraft() {
+  const id = state.photo?.id; if (!id) return;
+  const all = readDrafts(), tapped = state.heldTapped || state.tapped, directions = {};
+  for (const i of tapped) if (state.directions[i]?.action || state.directions[i]?.line) directions[i] = state.directions[i];
+  if (state.scene.trim() || tapped.length || Object.keys(state.picked).length)
+    all[id] = {scene: state.scene, tapped, directions, ...state.picked, at: Date.now()};
+  else if (id in all) delete all[id];
+  else return;
+  writeDrafts(all);
+}
+function dropDrafts(ids) {
+  const all = readDrafts(), had = ids.filter(id => id in all);
+  had.forEach(id => delete all[id]);
+  if (had.length) writeDrafts(all);
+}
+// Put a photo's words back. The people wait in heldTapped until their faces have been read.
+function restoreDraft(p) {
+  const d = readDrafts()[p.id] || {}, text = v => typeof v === "string" ? v : "";
+  state.scene = text(d.scene); state.tapped = []; state.directions = {}; state.picked = {};
+  for (const [i, v] of Object.entries(d.directions || {})) state.directions[i] = {action: text(v?.action), line: text(v?.line)};
+  state.heldTapped = Array.isArray(d.tapped) && d.tapped.length ? d.tapped.filter(Number.isInteger) : null;
+  if (d.occasion in OCCASIONS) state.picked.occasion = d.occasion;
+  if (ERAS.some(e => e.id === d.era)) state.picked.era = d.era;
+  state.occasion = state.picked.occasion || p.occasion || null;
+  // The era picked here and not used yet, else the one its clip is in, else whatever was used last.
+  const made = (p.kept_clip || p.clip)?.era;
+  state.era = state.picked.era || (ERAS.some(e => e.id === made) ? made : state.era);
+}
 
 /* ---------------- api ---------------- */
 async function api(path, opts) {
@@ -261,6 +305,7 @@ async function refreshPhotos() {
   const [photos, albums, pending, unkept] = await Promise.all([api(state.byTaken ? "/api/photos?order=taken" : "/api/photos"),
     api("/api/albums").catch(() => state.albums), api("/api/originals/pending").catch(() => ({photos: state.aside})),
     api("/api/takes/unkept").catch(() => state.unkept)]);
+  for (const p of photos) if (p.developing && PENDING.includes(p.clip?.status)) watchBatch(p.clip.batch_id, p);
   state.photos = photos; state.albums = albums; state.aside = pending.photos; state.unkept = unkept;
 }
 
@@ -291,6 +336,53 @@ function renderToast() {
   if (state.toast) $("#toasts").insertAdjacentHTML("beforeend",
     `<div class="toast" id="toast">${esc(state.toast)}</div>`);
 }
+
+/* ---------------- takes that finish while you're elsewhere ---------------- */
+// Every batch known to be in the making, by batch id, with the photo it is for. pollBatch()
+// follows the one in front; the others are looked at here, and each end is told once.
+const watched = new Map(), told = new Set();
+let watchTimer = null, title = "", ready = false, heldNews = [];
+function setTitle(text) { title = text; document.title = (ready ? "● Ready · " : "") + title; }
+function watchBatch(batch, photo) {
+  if (!batch || !photo || told.has(batch)) return;
+  watched.set(batch, photo);
+  watchTimer ??= setInterval(checkWatched, 5000);
+}
+async function checkWatched() {
+  for (const id of [...watched.keys()]) {
+    if (id === state.batch && state.polledDone !== id) continue;  // pollBatch() is on it
+    let b;
+    try { b = await api(`/api/batches/${id}`); }
+    catch (err) { if (!(err instanceof TypeError)) watched.delete(id); continue; }  // gone, or just not answering
+    if (b.takes.some(t => PENDING.includes(t.status)) || !batchEnded(id, b.takes)) continue;
+    await refreshPhotos().catch(() => {});
+    if (state.screen === "album") renderAlbum();
+  }
+  if (!watched.size) { clearInterval(watchTimer); watchTimer = null; }
+}
+// A batch is over. Says so unless it is the one in front of you; false when it was said before.
+function batchEnded(id, takes, inFront) {
+  const p = watched.get(id) || state.photos.find(x => x.id === state.batchPhoto);
+  watched.delete(id);
+  if (told.has(id)) return false;
+  told.add(id);
+  const done = takes.filter(t => t.status === "done").length, failed = takes.find(t => t.status === "failed");
+  if (!done && !failed) return true;                              // stopped: whoever stopped it knows
+  if (document.hidden) { ready = true; setTitle(title); }
+  if (inFront) return true;
+  const which = `${takes.length === 1 ? "The take" : "The takes"} of ${p?.caption ? `“${p.caption}”` : "a photo with no caption"}`;
+  const one = takes.length === 1;
+  tell(done ? `${which} ${one ? "is" : "are"} ready.`
+    : `${which} didn't develop. ${failed.error || ""}`.trim());
+  return true;
+}
+function tell(news) { if (document.hidden) heldNews.push(news); else showToast(news); }
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  ready = false; setTitle(title);
+  if (heldNews.length) showToast(heldNews.join(" "));
+  heldNews = [];
+});
 
 /* ---------------- keyboard focus ---------------- */
 // Every control carries a stable data-k. Screens are re-rendered with innerHTML, so focus is
@@ -350,7 +442,7 @@ function quietModal(html, wide, opts = {}) {
     const openerKey = opener?.dataset?.k || null, id = `modal-${++modalSeq}`;
     const wrap = document.createElement("div");
     wrap.className = "modal-scrim";
-    wrap.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="${opts.alert ? "alertdialog" : "dialog"}" aria-modal="true" tabindex="-1">${html}</div>`;
+    wrap.innerHTML = `<div class="modal ${wide === true ? "wide" : wide || ""}" role="${opts.alert ? "alertdialog" : "dialog"}" aria-modal="true" tabindex="-1">${html}</div>`;
     const box = wrap.firstElementChild, input = $("#modal-input", box);
     const title = $(".modal-title", box), desc = $("[data-desc]", box);
     if (title) { title.id = `${id}-title`; box.setAttribute("aria-labelledby", title.id); }
@@ -430,7 +522,7 @@ function renderAlbum() {
   const tabs = albumTabs();
   if (!tabs.some(t => t.id === state.tab)) state.tab = "EVERYTHING";
   const prints = state.photos.filter(inTab), album = activeAlbum();
-  document.title = "Reverie — the shoebox from the attic";
+  setTitle("Reverie — the shoebox from the attic");
   keepFocus(() => { $("#app").innerHTML = `
     <header class="attic-header" tabindex="-1" data-k="top">
       <h1 class="hx wordmark">Reverie<span>.</span></h1>
@@ -536,7 +628,7 @@ async function closeAside() {
 }
 function renderAside() {
   const n = state.aside.length, name = p => p.caption || "the photo with no caption";
-  document.title = "Reverie — Set aside";
+  setTitle("Reverie — Set aside");
   keepFocus(() => { $("#app").innerHTML = `
     <header class="direct-header" tabindex="-1" data-k="top">
       <button type="button" class="ctl crumb" id="aside-back" data-k="aside-back" aria-label="Back to the shoebox">← THE SHOEBOX</button>
@@ -616,6 +708,7 @@ async function loseForGood(photos) {
     await asideChanged([]);
     return showToast(err instanceof TypeError ? `Nothing was deleted, as far as Reverie could tell. ${CANT_REACH}` : "Nothing was deleted: " + err.message);
   }
+  dropDrafts(ids);
   await asideChanged(ids);
   showToast(`${word} deleted for good.` + (res.files_left_behind
     ? ` ${res.files_left_behind} ${res.files_left_behind === 1 ? "file" : "files"} couldn't be removed from the disk. The album check names them.` : ""));
@@ -656,8 +749,7 @@ async function openPrint(p) {
     if (ok !== "open") return;
   }
   state.photo = p;
-  state.tapped = []; state.directions = {}; state.scene = "";
-  state.occasion = p.occasion || null;
+  restoreDraft(p);
   state.drawerOpen = false; state.take = null; state.takes = []; state.failed = [];
   state.screen = "direct";
   clearTimeout(toastTimer); state.toast = ""; renderToast();  // album toasts stay on the album
@@ -667,6 +759,8 @@ async function openPrint(p) {
   api(`/api/photos/${p.id}/faces`).then(f => {
     if (!f.length || state.screen !== "direct" || state.photo?.id !== p.id) return;
     state.faces = f;
+    if (state.heldTapped) state.tapped = state.heldTapped.filter(i => i >= 0 && i < f.length).slice(0, faceCap());
+    state.heldTapped = null;
     renderDirect();  // keeps focus and the caret
   }).catch(() => {});
   // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
@@ -735,7 +829,7 @@ function preflightHtml() {
 function renderDirect() {
   const p = state.photo, e = era();
   const stamp = state.era.toUpperCase() + (state.era === "90s camcorder" ? " · " + p.date : "");
-  document.title = "Reverie — Direct this memory" + (p.caption ? ": " + p.caption : "");
+  setTitle("Reverie — Direct this memory" + (p.caption ? ": " + p.caption : ""));
   keepFocus(() => { $("#app").innerHTML = `
     <header class="direct-header" tabindex="-1" data-k="top">
       <button type="button" class="ctl crumb" id="back" data-k="back" aria-label="Back to the shoebox">← THE SHOEBOX</button>
@@ -759,7 +853,7 @@ function renderDirect() {
           tap a face to direct that person · the style preview updates with the era</div>
         <div class="mono" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px 18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<button type="button" class="ctl" id="kept-recipe" data-k="kept-recipe">HOW THIS WAS MADE</button>
-${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data-k="hear-kept">PLAY WITH SOUND</button>` : ""}
+            <button type="button" class="ctl" id="watch-kept" data-k="watch-kept">${hasSound(p.kept_clip) ? "PLAY WITH SOUND" : "WATCH FULL SIZE"}</button>
             <button type="button" class="ctl" id="change-look" data-k="change-look">CHANGE THE LOOK</button>
             <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
             <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
@@ -832,18 +926,19 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   document.querySelectorAll(".face").forEach(el => el.addEventListener("click", () => tapFace(+el.dataset.idx)));
   document.querySelectorAll("[data-close-person]").forEach(el =>
     el.addEventListener("click", e => { e.stopPropagation();
-      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect();
+      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); saveDraft(); renderDirect();
       focusKey(`face:${el.dataset.closePerson}`); }));
+  document.querySelectorAll("[data-rename]").forEach(el => el.addEventListener("click", () => renamePerson(+el.dataset.rename)));
   document.querySelectorAll("[data-dir-field]").forEach(el => el.addEventListener("input", () => {
     const idx = +el.dataset.person, d = state.directions[idx] || (state.directions[idx] = {action:"", line:""});
-    d[el.dataset.dirField] = el.value;
+    d[el.dataset.dirField] = el.value; saveDraft();
   }));
-  $("#scene").addEventListener("input", e => { state.scene = e.target.value; });
+  $("#scene").addEventListener("input", e => { state.scene = e.target.value; saveDraft(); });
   $("#suggest").addEventListener("click", suggestScene);
   document.querySelectorAll("[data-occ]").forEach(el =>
-    el.addEventListener("click", () => { state.occasion = el.dataset.occ; renderDirect(); }));
+    el.addEventListener("click", () => { state.occasion = state.picked.occasion = el.dataset.occ; saveDraft(); renderDirect(); }));
   document.querySelectorAll("[data-era]").forEach(el =>
-    el.addEventListener("click", () => { state.era = el.dataset.era; renderDirect(); }));
+    el.addEventListener("click", () => { state.era = state.picked.era = el.dataset.era; saveDraft(); renderDirect(); }));
   document.querySelectorAll("[data-engine]").forEach(el =>
     el.addEventListener("click", () => {
       if (state.engine !== el.dataset.engine) state.takesN = el.dataset.engine === "restore" ? 3 : 1;
@@ -862,7 +957,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#save-copy")?.addEventListener("click", saveCopy);
   $("#change-look")?.addEventListener("click", changeLook);
-  $("#hear-kept")?.addEventListener("click", hearKept);
+  $("#watch-kept")?.addEventListener("click", watchKept);
 }
 // Leaving Direct: the album opens with focus on the print that was being directed.
 async function backToAlbum() {
@@ -885,14 +980,15 @@ async function showAllTakes() {
   state.drawerOpen = true; renderDrawer();
 }
 async function suggestScene() {
-  const btn = $("#suggest"); if (!btn || btn.dataset.busy) return;
+  const btn = $("#suggest"), p = state.photo; if (!btn || btn.dataset.busy) return;
   btn.dataset.busy = "1"; btn.textContent = "LOOKING AT THE PHOTO…";
   try {
     const r = await api(`/api/photos/${state.photo.id}/suggest`, {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({occasion: state.occasion, era: state.era}),
     });
-    state.scene = r.scene;
+    if (state.photo !== p) return;
+    state.scene = r.scene; saveDraft();
     const ta = $("#scene"); if (ta) { ta.value = r.scene; ta.focus(); }
   } catch (err) { showToast(err.message); }
   const b = $("#suggest"); if (b) { delete b.dataset.busy; b.textContent = "SUGGEST ANOTHER"; }
@@ -1038,6 +1134,7 @@ async function removePhoto() {
   try {
     await api("/api/originals/purge", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({photo_ids: [p.id], confirm_count: 1})});
+    dropDrafts([p.id]);
     showToast("1 photo deleted for good.");
   } catch (err) { showToast("The original was kept: " + err.message); }
 }
@@ -1132,7 +1229,27 @@ function tapFace(i) {
   else if (state.tapped.length >= faceCap())
     return showToast("Sketch can direct two people at most — try Restore for more.");
   else state.tapped = [...state.tapped, i];
-  renderDirect();
+  saveDraft(); renderDirect();
+}
+// A name for one face in this one photo. What was typed for them stays.
+async function renamePerson(i) {
+  const p = state.photo, f = state.faces[i];
+  if (!f) return;
+  const auto = /^Person \d+$/.test(f.name);
+  const name = await quietModal(`
+    <h2 class="hx modal-title">Who is ${auto ? "this" : esc(f.name)}?</h2>
+    <input type="text" id="modal-input" maxlength="60" value="${auto ? "" : esc(f.name)}" placeholder="e.g. Grandma Rose" style="margin-bottom:18px">
+    <div style="display:flex;gap:12px">
+      <button type="button" class="keep-btn ready" data-val="__input__">Use this name</button>
+      <button type="button" class="secondary" data-val="__cancel__">Cancel</button>
+    </div>`, false, {back: `rename:${i}`});
+  if (name === null || !name.trim() || name.trim() === f.name) return;
+  let res;
+  try {
+    res = await api(`/api/photos/${p.id}/faces/${f.idx ?? i}`, {method: "PATCH", headers: JSON_HEADERS, body: JSON.stringify({name})});
+  } catch (err) { return showToast(err instanceof TypeError ? `The name wasn't saved. ${CANT_REACH}` : err.message); }
+  f.name = res.name;
+  if (state.screen === "direct" && state.photo === p) renderDirect();
 }
 function personCard(idx) {
   const f = state.faces[idx]; if (!f) return "";
@@ -1142,7 +1259,9 @@ function personCard(idx) {
     <div class="person-card" role="group" aria-labelledby="person-${idx}">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
         <span class="serif" id="person-${idx}" style="font-size:var(--type-17);color:var(--person-name)">${esc(f.name)}</span>
-        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-close-person="${idx}" data-k="clear:${idx}" aria-label="${esc("Clear " + f.name)}">CLEAR</button>
+        <span style="display:flex;gap:16px">
+        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-rename="${idx}" data-k="rename:${idx}" aria-label="${esc("Rename " + f.name)}">RENAME</button>
+        <button type="button" class="ctl mono" style="font-size:var(--type-10);color:var(--muted)" data-close-person="${idx}" data-k="clear:${idx}" aria-label="${esc("Clear " + f.name)}">CLEAR</button></span>
       </div>
       <label class="label" for="action-${idx}">What does ${esc(first)} do next?</label>
       <textarea id="action-${idx}" data-k="action:${idx}" data-dir-field="action" data-person="${idx}"
@@ -1183,6 +1302,7 @@ async function imagine(skipPreflight) {
       }),
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
+  state.picked = {}; saveDraft();  // the words stay; the era and occasion are the clip's from now on
   startBatch(res, state.preflight);
   return true;
 }
@@ -1190,6 +1310,7 @@ function startBatch(res, expect) {  // expect: the pre-flight answer for this ba
   state.batch = res.batch_id; state.batchPhoto = state.photo?.id; state.reconnect = false;
   state.polledDone = null; state.takes = []; state.take = null; state.failed = [];
   state.developing = true; state.stage = 0; state.drawerOpen = false; state.stopping = false;
+  watchBatch(res.batch_id, state.photo);
   state.progress = {n: res.clip_ids.length, done: 0, current: null, eta: expect?.eta_seconds ?? null,
     basis: expect?.eta_basis ?? null, cloud: expect ? expect.settings?.backend === "fal" : state.engine === "restore"};
   renderDrawer(); renderDeveloping();
@@ -1229,21 +1350,23 @@ function soundNote(sd) {
   if ((sd.skipped || []).length) parts.push("cloud sound isn't used for Sketch takes — they stay on this computer");
   return parts.join("\n") || "none";
 }
-/* ---------- sound for a take that is already made ---------- */
-async function hearKept() {
+/* ---------- the kept clip, whole, as large as the window allows ---------- */
+async function watchKept() {
   const t = state.photo?.kept_clip;
   if (!t?.url) return;
+  const sound = hasSound(t);
   const closed = quietModal(`
     <h2 class="hx modal-title">${esc(state.photo.caption || "The live imagining")}</h2>
-    <video src="${esc(t.url)}" controls autoplay playsinline aria-label="The live imagining, with sound"
-      style="display:block;width:100%;max-height:60vh;margin-bottom:16px;background:var(--raised)"></video>
+    <video src="${esc(t.url)}" controls playsinline ${sound ? "" : "muted loop"} ${reducedMotion ? "" : "autoplay"}
+      aria-label="The live imagining${sound ? ", with sound" : ""}"></video>
     ${subtitleHtml(t, true)}
     <div style="display:flex;gap:12px">
       <button type="button" class="secondary" data-val="" data-first>Close</button>
-    </div>`, true, {back: "hear-kept"});
+    </div>`, "cinema", {back: "watch-kept"});
   followSubtitles($(".modal video"), t);
   await closed;
 }
+/* ---------- sound for a take that is already made ---------- */
 async function addSound(t) {
   let res;
   try { res = await api(`/api/clips/${t.id}/sound`, {method: "POST"}); }
@@ -1298,7 +1421,10 @@ async function regenerate(t, body) {
     res = await api(`/api/clips/${t.id}/regenerate`, {method: "POST",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   } catch (err) { return showToast("Could not start: " + err.message); }
-  if (state.screen !== "direct") return showToast("Imagining it again. The print shows DEVELOPING… until it's ready.");
+  if (state.screen !== "direct") {
+    watchBatch(res.batch_id, state.photo);
+    return showToast("Imagining it again. The print shows DEVELOPING… until it's ready.");
+  }
   startBatch(res, null);
 }
 function summarize(b) {
@@ -1330,6 +1456,8 @@ async function pollBatch() {
     clearInterval(pollTimer);
     state.polledDone = id;
     if (state.screen === "direct") countCloudMonth();
+    const inFront = state.screen === "direct" && state.photo?.id === state.batchPhoto;
+    if (state.reconnect) { watched.delete(id); told.add(id); } else batchEnded(id, b.takes, inFront);
     state.takes = done;
     state.failed = b.takes.filter(t => t.status === "failed");
     if (state.developing) { state.developing = false; renderDeveloping(); }
@@ -1341,6 +1469,7 @@ async function pollBatch() {
     if (!done.length && state.reconnect) { state.batch = null; return; }
     if (!done.length) {
       refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {});
+      if (!inFront) { state.batch = null; return; }   // said in a toast
       const many = state.failed.length > 1;
       const again = await quietModal(`
         <h2 class="hx modal-title">${many ? "None of the takes developed." : "The take didn't develop."}</h2>
@@ -1352,7 +1481,7 @@ async function pollBatch() {
       if (again === "again" && state.screen === "direct") imagine();
       return;
     }
-    if (state.screen === "direct" && state.photo?.id === state.batchPhoto) { state.drawerOpen = true; renderDrawer(); }
+    if (inFront) { state.drawerOpen = true; renderDrawer(); }
     else { refreshPhotos().then(() => { if (state.screen === "album") renderAlbum(); }).catch(() => {}); }
   }
 }

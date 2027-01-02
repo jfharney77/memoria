@@ -508,7 +508,7 @@ def test_delete_photo_with_queued_takes_drops_them(app_module, client, monkeypat
     assert clip_rows(app_module, photo["id"]) == []
 
 
-def test_delete_photo_removes_every_unkept_take_and_cached_faces(app_module, client, fake_video):
+def test_delete_photo_removes_every_unkept_take_and_keeps_the_faces(app_module, client, fake_video):
     photo = new_photo(client)
     other = new_photo(client)
     done = animate(client, photo["id"], takes=2)
@@ -530,8 +530,8 @@ def test_delete_photo_removes_every_unkept_take_and_cached_faces(app_module, cli
     assert clip_rows(app_module, photo["id"]) == []
     assert client.get(f"/api/clips/{queued['clip_id']}").status_code == 404
     with app_module.db() as conn:
-        assert not conn.execute("SELECT 1 FROM faces WHERE photo_id=?", (photo["id"],)).fetchone()
-        assert conn.execute("SELECT 1 FROM faces WHERE photo_id=?", (other["id"],)).fetchone()
+        # the faces wait with the photo, with any names they were given
+        assert conn.execute("SELECT 1 FROM faces WHERE photo_id=?", (photo["id"],)).fetchone()
     # the other photo's take is untouched
     assert (app_module.CLIPS_DIR / f"{untouched['clip_id']}.mp4").exists()
     assert client.get(f"/api/clips/{untouched['clip_id']}").json()["status"] == "done"
@@ -804,23 +804,26 @@ def test_faces_returns_cached_rows_in_index_order(app_module, client, no_insight
     r = client.get(f"/api/photos/{photo['id']}/faces")
     assert r.status_code == 200
     assert r.json() == [
-        {"name": "Gran", "l": 5.0, "t": 10.0, "w": 20.5, "h": 30.25},
-        {"name": None, "l": 40.0, "t": 11.0, "w": 18.0, "h": 28.0},
-        {"name": "Person 3", "l": 70.0, "t": 12.5, "w": 10.0, "h": 15.0},
+        {"idx": 0, "name": "Gran", "l": 5.0, "t": 10.0, "w": 20.5, "h": 30.25},
+        {"idx": 1, "name": None, "l": 40.0, "t": 11.0, "w": 18.0, "h": 28.0},
+        {"idx": 2, "name": "Person 3", "l": 70.0, "t": 12.5, "w": 10.0, "h": 15.0},
     ]
     assert client.get(f"/api/photos/{other['id']}/faces").json() == [
-        {"name": "Someone else", "l": 1.0, "t": 2.0, "w": 3.0, "h": 4.0}]
+        {"idx": 0, "name": "Someone else", "l": 1.0, "t": 2.0, "w": 3.0, "h": 4.0}]
 
 
-def test_cached_faces_do_not_come_back_after_remove_and_restore(app_module, client, no_insightface):
+def test_names_given_to_faces_come_back_with_a_restored_photo_and_go_with_a_purge(app_module, client, no_insightface):
     photo = new_photo(client)
     with app_module.db() as conn:
         conn.execute("INSERT INTO faces (photo_id, idx, name, l, t, w, h) VALUES (?,?,?,?,?,?,?)",
-                     (photo["id"], 0, "Person 1", 10, 10, 20, 20))
-    assert len(client.get(f"/api/photos/{photo['id']}/faces").json()) == 1
+                     (photo["id"], 0, "Gran", 10, 10, 20, 20))
     client.delete(f"/api/photos/{photo['id']}")
     client.post(f"/api/photos/{photo['id']}/restore")
-    assert client.get(f"/api/photos/{photo['id']}/faces").json() == []
+    assert [f["name"] for f in client.get(f"/api/photos/{photo['id']}/faces").json()] == ["Gran"]
+    client.delete(f"/api/photos/{photo['id']}")
+    purge(client, [photo["id"]], 1)
+    with app_module.db() as conn:
+        assert not conn.execute("SELECT 1 FROM faces WHERE photo_id=?", (photo["id"],)).fetchone()
 
 
 def test_faces_for_a_set_aside_photo_is_404(app_module, client, no_insightface):
@@ -835,7 +838,7 @@ def test_faces_for_a_set_aside_photo_is_404(app_module, client, no_insightface):
 
 @pytest.fixture()
 def fake_insightface(app_module, monkeypatch):
-    """A stand-in face detector (neither insightface nor OpenCV is needed): `found`
+    """A stand-in face detector (insightface isn't needed): `found`
     holds the boxes it reports; `made` and `looked` record how it was used."""
     import types
     state = types.SimpleNamespace(found=[], made=[], looked=[])
@@ -849,16 +852,16 @@ def fake_insightface(app_module, monkeypatch):
             self.made.update(ctx_id=ctx_id, det_size=det_size)
 
         def get(self, img):
-            state.looked.append(img.path)
             return [types.SimpleNamespace(bbox=b) for b in state.found]
 
-    def imread(path):
-        return types.SimpleNamespace(shape=(200, 400, 3), path=path)
+    def pixels(path):
+        state.looked.append(str(path))
+        return types.SimpleNamespace(shape=(200, 400, 3))
 
     monkeypatch.setitem(sys.modules, "insightface", types.ModuleType("insightface"))
     monkeypatch.setitem(sys.modules, "insightface.app",
                         types.SimpleNamespace(FaceAnalysis=FaceAnalysis))
-    monkeypatch.setitem(sys.modules, "cv2", types.SimpleNamespace(imread=imread))
+    monkeypatch.setattr(app_module, "_face_pixels", pixels)
     monkeypatch.setattr(app_module, "_fa_cache", {})
     return state
 
@@ -866,8 +869,8 @@ def fake_insightface(app_module, monkeypatch):
 def test_faces_are_detected_once_then_served_from_the_cache(app_module, client, fake_insightface):
     photo = new_photo(client)
     fake_insightface.found = [(40, 20, 120, 100), (200, 50, 300, 150)]
-    expected = [{"name": "Person 1", "l": 10.0, "t": 10.0, "w": 20.0, "h": 40.0},
-                {"name": "Person 2", "l": 50.0, "t": 25.0, "w": 25.0, "h": 50.0}]
+    expected = [{"idx": 0, "name": "Person 1", "l": 10.0, "t": 10.0, "w": 20.0, "h": 40.0},
+                {"idx": 1, "name": "Person 2", "l": 50.0, "t": 25.0, "w": 25.0, "h": 50.0}]
     assert client.get(f"/api/photos/{photo['id']}/faces").json() == expected
     assert fake_insightface.looked == [str(original_path(app_module, photo["id"]))]
     assert client.get(f"/api/photos/{photo['id']}/faces").json() == expected

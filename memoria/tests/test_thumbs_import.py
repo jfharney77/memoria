@@ -1050,6 +1050,13 @@ def test_heic_reader_is_registered_only_when_a_heic_arrives(app_module, client, 
     assert fake_pillow_heif
 
 
+def test_the_face_detector_can_read_a_heic(app_module, tmp_path, fake_pillow_heif):
+    pytest.importorskip("numpy")
+    path = tmp_path / "IMG_0001.heic"
+    path.write_bytes(fake_heic((40, 20)))
+    assert app_module._face_pixels(path).shape == (20, 40, 3)
+
+
 def test_heic_is_accepted_and_stored_untouched_when_the_reader_is_there(app_module, client, fake_pillow_heif):
     data = fake_heic(exif=exif_with(original="2021:09:10 11:12:13"))
     photo = add(client, data, "IMG_0001.HEIC")
