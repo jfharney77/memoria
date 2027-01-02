@@ -1875,6 +1875,21 @@ def test_changing_the_look_of_a_kept_clip(rv):
     assert after != before and after.startswith(f"/media/clips/{cid}.mp4?v=")
 
 
+def test_the_direct_screen_counts_this_months_restore_takes(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("for the keepers")
+    conn = sqlite3.connect(server.data / "memoria.db", timeout=5)
+    with conn:
+        conn.executemany("INSERT INTO cloud_takes VALUES (?, 'wan', ?, ?)",
+                         [("a", time.time(), 1), ("b", time.time(), 0), ("old", 1.0, 1)])
+    conn.close()
+    rv.open(pid)
+    expect(page.locator("#cloud-month")).to_have_count(0)      # Sketch costs nothing
+    page.locator('[data-engine="restore"]').click()
+    expect(page.locator("#cloud-month")).to_have_text(re.compile(
+        r"^[A-Z]+ SO FAR: 2 RESTORE TAKES SENT, 1 NOT FINISHED · FAL.AI'S BILL HAS THE AMOUNT$"))
+
+
 # ------------------------------------------------------------------ 7. thumbnails in the album
 
 

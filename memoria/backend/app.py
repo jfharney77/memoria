@@ -134,6 +134,7 @@ def db():
 
 def init_db():
     with db() as conn:
+        counting = conn.execute("SELECT 1 FROM sqlite_master WHERE name='cloud_takes'").fetchone()
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS photos (
@@ -158,6 +159,13 @@ def init_db():
                 name TEXT,
                 l REAL, t REAL, w REAL, h REAL,
                 PRIMARY KEY (photo_id, idx)
+            );
+            -- one row per take sent to fal.ai, kept when the take is discarded: it was paid for
+            CREATE TABLE IF NOT EXISTS cloud_takes (
+                clip_id TEXT PRIMARY KEY,
+                model TEXT,
+                sent_at REAL NOT NULL,
+                made INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS voices (
                 id TEXT PRIMARY KEY,
@@ -202,6 +210,11 @@ def init_db():
                          ("seed", "INTEGER"), ("source_clip_id", "TEXT")]:
             if col not in clip_cols:
                 conn.execute(f"ALTER TABLE clips ADD COLUMN {col} {ddl}")
+        if not counting:  # the first start that counts: the Restore takes still in the album
+            conn.execute(
+                "INSERT OR IGNORE INTO cloud_takes (clip_id, model, sent_at, made)"
+                " SELECT id, CASE WHEN json_valid(settings) THEN json_extract(settings, '$.model') END,"
+                " COALESCE(started_at, created_at), 1 FROM clips WHERE backend='fal' AND status='done'")
         # older rows stored the raw exception as the error; keep it as detail, show a sentence
         from backend.generation import errors
         for r in conn.execute("SELECT id, error, backend FROM clips WHERE status='error'").fetchall():
@@ -481,7 +494,18 @@ def run_job(clip_id: str):
         return json.dumps({"stages": timing["stages"], "stage": timing["stage"],
                            "stage_at": timing["at"]})
 
+    def count_cloud_take():
+        """Once fal.ai has the take it is on the bill, whatever becomes of it here."""
+        if report.get("cloud_model") and not report.get("cloud_counted"):
+            _write("INSERT OR IGNORE INTO cloud_takes (clip_id, model, sent_at) VALUES (?,?,?)",
+                   (clip_id, report["cloud_model"], time.time()))
+            report["cloud_counted"] = True
+
     def set_stage(stage, progress=None):
+        try:
+            count_cloud_take()
+        except sqlite3.Error:
+            pass  # tried again at the next report, and when the take ends
         if clip_id in _cancel_requested:
             raise video_gen.Cancelled()
         enter_stage(stage)
@@ -564,6 +588,9 @@ def run_job(clip_id: str):
             (final.name, time.time(), report.get("peak_vram_gb"), report.get("seed"),
              json.dumps(settings) if settings is not None else None, timings_json(final=True), clip_id),
         )
+        if report.get("cloud_model"):
+            count_cloud_take()
+            _write("UPDATE cloud_takes SET made=1 WHERE clip_id=?", (clip_id,))
         if not landed:  # the take was removed while it was being made
             final.unlink(missing_ok=True)
             _plain_path(clip_id).unlink(missing_ok=True)
@@ -588,6 +615,10 @@ def run_job(clip_id: str):
         )
     finally:
         _cancel_requested.discard(clip_id)
+        try:
+            count_cloud_take()
+        except sqlite3.Error:
+            pass
 
 
 _sound_jobs: set[str] = set()   # finished takes that are having sound added right now
@@ -1692,6 +1723,18 @@ def preflight_check(req: PreflightRequest):
     # the takes still develop without the look, so this is said beside the verdict, not in it
     return {**result, "era_problem": style.era_problem(req.era, ahead=True), "takes": takes, "settings": settings,
             "eta_seconds": round(total), "eta_basis": basis, "eta_load_seconds": round(load)}
+
+
+@app.get("/api/cloud/month")
+def cloud_month():
+    """How many takes were sent to fal.ai this month (local time), and how many came back.
+    Takes, not money: prices differ by model, and fal.ai's own bill has the amount."""
+    now = time.localtime()
+    first = time.mktime((now.tm_year, now.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+    with db() as conn:
+        r = conn.execute("SELECT COUNT(*) AS sent, COALESCE(SUM(made), 0) AS made FROM cloud_takes"
+                         " WHERE sent_at >= ?", (first,)).fetchone()
+    return {"month": time.strftime("%Y-%m", now), "sent": r["sent"], "made": r["made"]}
 
 
 @app.post("/api/clips/{clip_id}/keep")

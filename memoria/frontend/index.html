@@ -236,6 +236,7 @@ function readPref(k) { try { return localStorage.getItem(k); } catch { return nu
 function writePref(k, v) { try { localStorage.setItem(k, v); } catch {} }
 const state = {
   screen: "album", tab: "EVERYTHING", photos: [], albums: [], aside: [],   // aside: photos removed but not deleted
+  cloudMonth: null,                                 // Restore takes sent to fal.ai this month
   unkept: null,                                     // finished takes nobody kept, and the space they use
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
   occasion: null, era: "90s camcorder", engine: "sketch",
@@ -661,7 +662,7 @@ async function openPrint(p) {
   state.screen = "direct";
   clearTimeout(toastTimer); state.toast = ""; renderToast();  // album toasts stay on the album
   state.faces = []; state.preflight = null;
-  renderDirect(); runPreflight();
+  renderDirect(); runPreflight(); countCloudMonth();
   focusKey("top");  // a new screen: start at its header, so Tab reads it top to bottom
   api(`/api/photos/${p.id}/faces`).then(f => {
     if (!f.length || state.screen !== "direct" || state.photo?.id !== p.id) return;
@@ -710,6 +711,18 @@ async function runPreflight() {
   const text = preflightText(f);
   el.classList.toggle("warn", !!f && (!f.ok || !!f.era_problem));
   if (el.textContent !== text) el.textContent = text;
+}
+// This month's Restore takes, each of them paid for (GET /api/cloud/month counts them).
+function cloudMonthText() {
+  const m = state.cloudMonth;
+  if (!m) return "";
+  const name = new Date(`${m.month}-01T12:00:00`).toLocaleDateString("en-US", {month: "long"}).toUpperCase(), lost = m.sent - m.made;
+  return m.sent ? `${name} SO FAR: ${m.sent} RESTORE ${m.sent === 1 ? "TAKE" : "TAKES"} SENT${lost ? `, ${lost} NOT FINISHED` : ""} · FAL.AI'S BILL HAS THE AMOUNT`
+    : `NO RESTORE TAKES SENT IN ${name} YET`;
+}
+async function countCloudMonth() {
+  try { state.cloudMonth = await api("/api/cloud/month"); } catch { return; }
+  const el = $("#cloud-month"); if (el) el.textContent = cloudMonthText();
 }
 // Said beside the button whenever the photo is about to leave this computer (video.cloud_copy).
 const CLOUD_NOTICE = "This sends a copy of the photo to fal.ai, a cloud service, with what you wrote. The copy leaves out the photo's date and place. The original stays here.";
@@ -805,7 +818,8 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
           </div>
         </div>
         ${preflightHtml()}
-        ${state.engine === "restore" ? `<div class="preflight" id="cloud-notice">${CLOUD_NOTICE}</div>` : ""}
+        ${state.engine === "restore" ? `<div class="preflight" id="cloud-notice">${CLOUD_NOTICE}</div>
+        <div class="foot-note" id="cloud-month">${esc(cloudMonthText())}</div>` : ""}
         <button type="button" class="primary" id="imagine" data-k="imagine" ${state.engine === "restore" ? `aria-describedby="cloud-notice"` : ""}>Imagine it — ${state.engine === "sketch" ? "Sketch" : "Restore"}</button>
         <div class="foot-note">every result is an imagining of the moment — never recovered footage</div>
       </div>
@@ -1255,7 +1269,7 @@ async function showRecipe(t, what) {
   const choice = await quietModal(`
     <h2 class="hx modal-title" style="margin-bottom:6px">How ${esc(what)} was made</h2>
     <div data-desc style="font-size:var(--type-13);color:var(--muted-warm);line-height:1.5;margin-bottom:16px">
-      The same prompt, seed and settings make it again${t.recipe?.settings?.backend === "fal" ? " (cloud models may still vary a little)" : ""}.</div>
+      The same prompt, seed and settings make it again${t.recipe?.settings?.backend === "fal" ? " (cloud models may still vary a little), and sends the photo to fal.ai again" : ""}.</div>
     <dl class="recipe">${recipeRows(t)}</dl>
     <div style="display:flex;gap:12px;flex-wrap:wrap">
       <button type="button" class="keep-btn ready" data-val="exact">Regenerate with this exact prompt</button>
@@ -1315,6 +1329,7 @@ async function pollBatch() {
   if (!pending.length) {
     clearInterval(pollTimer);
     state.polledDone = id;
+    if (state.screen === "direct") countCloudMonth();
     state.takes = done;
     state.failed = b.takes.filter(t => t.status === "failed");
     if (state.developing) { state.developing = false; renderDeveloping(); }

@@ -953,7 +953,7 @@ def backends(monkeypatch):
                     seed=seed, on_stage=on_stage)
         return out_path
 
-    def fal(image_path, prompt, out_path, settings, on_stage, negative_prompt, seed):
+    def fal(image_path, prompt, out_path, settings, on_stage, negative_prompt, seed, report):
         seen.update(backend="fal", prompt=prompt, settings=settings, negative_prompt=negative_prompt,
                     seed=seed, on_stage=on_stage)
         return out_path

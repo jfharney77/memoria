@@ -24,7 +24,7 @@ Reverie has no login, so it only answers on `localhost` / `127.0.0.1`. To reach 
 export FAL_KEY=your_key            # fal.ai
 export FAL_MODEL=fal-ai/wan/v2.2-a14b/image-to-video    # or a Kling/Veo image-to-video endpoint
 ```
-Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded copy of the photo with its metadata (location, device) removed, never the original file.
+Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded copy of the photo with its metadata (location, device) removed, never the original file. The Direct screen says so beside the button, and counts the Restore takes sent this month (takes, not money: fal.ai's bill has the amount). A take that gets no answer within `FAL_TIMEOUT_SECONDS` (default 900) is given up on, and the next one is made.
 
 ## Sound (optional, off by default)
 
