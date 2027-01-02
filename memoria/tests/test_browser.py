@@ -949,6 +949,185 @@ def test_renaming_a_person_keeps_what_was_typed_for_them(rv):
     expect(page.locator('.face[data-idx="1"] .face-chip')).to_have_text("Grandma Rose")
 
 
+def test_what_was_typed_for_a_photo_is_still_there_later(rv):
+    page, server = rv.page, rv.server
+    one, two = rv.upload("the long letter"), rv.upload("the other one", color=(20, 90, 20))
+    server.seed_faces(one, [{"name": "Person 1", "l": 10, "t": 15, "w": 16, "h": 22},
+                            {"name": "Person 2", "l": 50, "t": 15, "w": 16, "h": 22}])
+    rv.open(one)
+    page.locator("#scene").fill("the porch swing creaks")
+    page.locator('.face[data-idx="1"]').click()
+    page.locator("#action-1").fill("folds the letter")
+    page.locator("#line-1").fill("Well, I never.")
+    page.locator('[data-occ="Beach vacation"]').click()
+    page.locator('[data-era="Disposable 2000s"]').click()
+    rv.back_to_album()
+
+    rv.open(two)   # the other photo starts empty, in the era used last
+    expect(page.locator("#scene")).to_have_value("")
+    expect(page.locator(".person-card")).to_have_count(0)
+    expect(page.locator(".chip.on[data-occ]")).to_have_count(0)
+    expect(page.locator(".era-card.on")).to_contain_text("Disposable 2000s")
+    page.locator('[data-era="Faded 80s print"]').click()
+
+    def all_there():
+        expect(page.locator("#scene")).to_have_value("the porch swing creaks")
+        expect(page.locator("#action-1")).to_have_value("folds the letter")
+        expect(page.locator("#line-1")).to_have_value("Well, I never.")
+        expect(page.locator('.face[data-idx="1"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(".chip.on[data-occ]")).to_have_text(["Beach vacation"])
+        expect(page.locator(".era-card.on")).to_contain_text("Disposable 2000s")
+    rv.back_to_album()
+    rv.open(one)
+    all_there()
+    rv.goto()      # a reload
+    rv.open(one)
+    all_there()
+
+    # once it is used, the words stay for the next try, and so does the era, now the clip's
+    rv.imagine()
+    rv.wait_takes(1)
+    assert rv.last_animate_request["directions"] == [
+        {"name": "Person 2", "action": "folds the letter", "line": "Well, I never."}]
+    draft = lambda: page.evaluate("id => JSON.parse(localStorage.getItem('reverie.drafts'))[id]", one)
+    assert "era" not in draft() and "occasion" not in draft() and draft()["scene"] == "the porch swing creaks"
+    page.locator("#close-drawer").click()
+
+    # emptied boxes are forgotten, not kept as an empty draft
+    page.locator("#scene").fill("")
+    page.locator('[data-close-person="1"]').click()
+    assert draft() is None
+    rv.back_to_album()
+    rv.open(one)
+    expect(page.locator("#scene")).to_have_value("")
+    expect(page.locator(".era-card.on")).to_contain_text("Disposable 2000s")
+
+
+def test_a_photo_deleted_for_good_takes_its_words_along(rv):
+    page = rv.page
+    pid = rv.upload("say nothing")
+    rv.open(pid)
+    page.locator("#scene").fill("a secret")
+    page.locator("#remove-photo").click()
+    rv.modal_button("Remove").click()
+    rv.modal_button("Delete 1 photo forever").click()
+    expect(rv.toast).to_have_text("1 photo deleted for good.")
+    assert "a secret" not in page.evaluate("localStorage.getItem('reverie.drafts') || ''")
+
+
+def test_each_photo_reopens_in_its_own_clips_era(rv):
+    page = rv.page
+    slides, tape, still = rv.upload("slides"), rv.upload("tape", color=(20, 90, 20)), rv.upload("still", color=(9, 9, 90))
+    for pid, era in ((slides, "Kodachrome 60s–70s"), (tape, "90s camcorder")):
+        rv.open(pid)
+        page.locator(f'[data-era="{era}"]').click()
+        page.locator("#scene").fill("a breeze")
+        rv.imagine()
+        rv.wait_takes(1)
+        rv.takes.first.click()
+        page.locator("#keep").click()
+        expect(rv.print_(pid).locator(".badge.live")).to_be_visible()
+    rv.open(slides)
+    expect(page.locator(".era-card.on")).to_contain_text("Kodachrome 60s–70s")
+    expect(page.locator(".paper-foot span").first).to_have_text("KODACHROME 60S–70S")
+    rv.back_to_album()
+    rv.open(still)                      # no clip: the era that was on last
+    expect(page.locator(".era-card.on")).to_contain_text("Kodachrome 60s–70s")
+    rv.back_to_album()
+    rv.open(tape)
+    expect(page.locator(".era-card.on")).to_contain_text("90s camcorder")
+
+
+def record_toasts(page):
+    """Every toast from here on, in window.said, however quickly the next one replaces it."""
+    page.evaluate("""() => { window.said = []; new MutationObserver(seen => {
+        for (const m of seen) for (const n of m.addedNodes) if (n.id === 'toast') window.said.push(n.textContent);
+      }).observe(document.querySelector('#toasts'), {childList: true}); }""")
+
+
+def test_takes_that_finish_while_elsewhere_are_announced_once(rv):
+    page, server = rv.page, rv.server
+    candles, lake = rv.upload("five whole candles"), rv.upload("lake week", color=(20, 90, 20))
+    record_toasts(page)
+    rv.open(candles)
+    page.locator("#scene").fill("she blows them out, holdtake")
+    rv.imagine()
+    rv.wait_developing()
+    rv.dev.locator("#dev-close").click()
+    rv.open(lake)                       # another print is open: nothing follows the first batch in front
+    server.release()
+    expect(rv.toast).to_have_text("The take of “five whole candles” is ready.")
+    expect(rv.drawer).to_have_count(0)
+    rv.back_to_album()
+    expect(rv.print_(candles).locator(".badge")).to_have_count(0)
+    page.wait_for_timeout(800)          # two more looks by the watcher
+    assert page.evaluate("window.said") == ["The take of “five whole candles” is ready."]
+
+    # in front of you: the drawer is the news, and there is no toast
+    rv.open(lake)
+    page.locator("#scene").fill("ripples")
+    rv.imagine()
+    rv.wait_takes(1)
+    page.wait_for_timeout(800)
+    assert page.evaluate("window.said.length") == 1
+
+
+def test_two_batches_in_the_making_are_each_announced(rv):
+    page, server = rv.page, rv.server
+    first, second = rv.upload("good luck"), rv.upload("bad luck", color=(20, 90, 20))
+    record_toasts(page)
+    for pid, scene in ((first, "holdtake"), (second, "failtake1")):   # the second waits its turn
+        rv.open(pid)
+        page.locator("#scene").fill(scene)
+        rv.imagine()
+        rv.dev.locator("#dev-close").click()
+    server.release()
+    page.wait_for_function("window.said.length === 2")
+    ready, failed = sorted(page.evaluate("window.said"), key=lambda t: "bad luck" in t)
+    assert ready == "The take of “good luck” is ready."
+    assert failed.startswith("The take of “bad luck” didn't develop. ") and "disk" in failed
+    expect(rv.modal).to_have_count(0)
+
+
+def test_a_hidden_tab_says_ready_in_its_title(rv):
+    page, server = rv.page, rv.server
+    hide = """on => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => on});
+                      document.dispatchEvent(new Event('visibilitychange')); }"""
+    pid = rv.upload("gone for tea")
+    rv.open(pid)
+    page.locator("#scene").fill("steam, holdtake")
+    rv.imagine()
+    rv.wait_developing()
+    rv.dev.locator("#dev-close").click()
+    page.evaluate(hide, True)
+    server.release()
+    expect(page).to_have_title("● Ready · Reverie — the shoebox from the attic")
+    expect(rv.toast).to_have_count(0)
+    page.evaluate(hide, False)
+    expect(page).to_have_title("Reverie — the shoebox from the attic")
+    expect(rv.toast).to_have_text("The take of “gone for tea” is ready.")
+
+
+def test_a_silent_kept_clip_can_be_watched_full_size(rv):
+    page = rv.page
+    pid, clip = keep_a_take(rv, "no sound at all")
+    rv.open(pid)
+    framed = page.locator(".direct-photo").bounding_box()
+    watch = page.locator("#watch-kept")
+    expect(watch).to_have_text("WATCH FULL SIZE")
+    watch.click()
+    video = rv.modal.locator("video")
+    expect(video).to_have_attribute("src", re.compile(rf"^/media/clips/{clip}\.mp4"))
+    assert video.evaluate("v => [v.muted, v.loop, v.controls, getComputedStyle(v).objectFit]") == [True, True, True, "contain"]
+    box = video.bounding_box()
+    assert box["width"] > framed["width"] and box["y"] >= 0
+    close = rv.modal_button("Close").bounding_box()
+    assert close["y"] + close["height"] <= 900           # nothing is pushed off a 900 px window
+    page.keyboard.press("Escape")
+    expect(rv.modal).to_have_count(0)
+    expect(watch).to_be_focused()
+
+
 def test_what_people_say_is_subtitled(rv):
     page, server = rv.page, rv.server
     pid = rv.upload("christmas morning")

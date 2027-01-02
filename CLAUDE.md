@@ -57,6 +57,8 @@ Removing a photo takes two steps. `DELETE /api/photos/{id}` removes the takes no
 
 Takes nobody kept stay on disk, and SEE THE OTHER TAKES on the Direct screen opens the drawer with all of them (`GET /api/photos/{id}/takes`, every batch, kept first). `GET /api/takes/unkept` lists them with their size (`left_over` beside a kept clip, `undecided` where nothing was chosen) and `POST /api/takes/clear` deletes the ones named, all or nothing, when `confirm_count` matches; it refuses a kept take. The album's foot line (`clearUnkept()`) is the page for it.
 
+What the page remembers about a photo you left: the scene, the people tapped and their words, and an era or occasion picked but not used yet, per photo in `localStorage` (`reverie.drafts`, the 40 touched last; `saveDraft()`, `restoreDraft()`). Once takes are started the era and occasion come from the clip again, and a photo opens in the era of its kept clip, else its latest take. Batches that end while you're on another screen are followed by `checkWatched()` and announced once in a toast (`batchEnded()`); a hidden tab gets `● Ready` in its title instead and the toast when you return, so set titles with `setTitle()`. WATCH FULL SIZE / PLAY WITH SOUND (`watchKept()`) is one player for every kept clip.
+
 Design constraints to preserve (from SPEC.md):
 - 8 GB VRAM is the binding constraint for local generation: bfloat16 + `enable_model_cpu_offload()` + VAE tiling, 704×480 (or 480×704 portrait), keep total pixels modest.
 - A photo without a clip is just a photo — the album must degrade gracefully.
