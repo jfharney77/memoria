@@ -32,6 +32,10 @@ Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded 
 - **Spoken lines**: `VOICE_BACKEND=f5` (`pip install f5-tts`) or `VOICE_BACKEND=command` with `VOICE_COMMAND` for an engine in its own virtualenv. A voice is added with `POST /api/voices` (a 5–60 s recording, the person's name, and a note of who agreed), listed with `GET /api/voices`, and withdrawn with `DELETE /api/voices/{id}`. There is no page for this yet.
 - Sound never fails a take: if it can't be added the take stays silent, and DETAILS says so. Files with sound are tagged as AI-generated in their metadata. Tap a take to hear it.
 
+## Removing photos
+
+**REMOVE FROM THE SHOEBOX** sets a photo aside: its original and the imagining you kept stay on this computer, and other takes are discarded. The line under the album, "1 photo set aside", opens the Set aside screen, where **Bring back** returns the print as it was and **DELETE FOR GOOD…** removes the original and its imagining permanently.
+
 ## Subtitles
 
 Tap a face and fill in "What do they say?", and the line shows over the clip while it plays, on the print and in the takes drawer. Two people's lines take turns, in step with their voices when they are spoken. A saved copy (MP4 or GIF) has the line drawn in. If you tweak a take's prompt and change the line there, it is no longer shown.

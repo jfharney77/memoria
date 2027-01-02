@@ -411,8 +411,12 @@ def _voice_samples() -> dict:
 def _clip_files(clip_id: str, filename: str | None = None) -> list[Path]:
     """Every file a take may have left in the outputs tree, finished or not."""
     names = {f"{clip_id}.mp4", f"{clip_id}.part.mp4", f"{clip_id}.part.mp4.sound.mp4"} | ({filename} if filename else set())
-    copies = EXPORTS_DIR.glob(f"{_export_stem(clip_id)}-*")  # downloads made from it go with it
-    return [originals.guard_derivative(f) for f in [*(CLIPS_DIR / n for n in names), *copies]]
+    return [originals.guard_derivative(f) for f in [*(CLIPS_DIR / n for n in names), *_export_copies(clip_id)]]
+
+
+def _export_copies(clip_id: str) -> list[Path]:
+    """Downloads made from a clip; they go whenever it does."""
+    return list(EXPORTS_DIR.glob(f"{_export_stem(clip_id)}-*"))
 
 
 def _export_stem(clip_id: str) -> str:
@@ -1889,14 +1893,15 @@ def job_status(clip_id: str):
     }
 
 
-# Removing a memory is two steps. Step one (DELETE) removes every derivative and
-# sets the photo aside; its original stays on disk. Step two (purge) deletes
-# originals, and only when the caller confirms the exact number of photos lost.
+# Removing a memory is two steps. Step one (DELETE) removes the takes nobody chose and sets
+# the photo aside; its original stays on disk, and so does the clip that was kept, so a
+# restore brings the print back as it was. Step two (purge) deletes originals and those
+# clips, and only when the caller confirms the exact number of photos lost.
 
 
 def _set_aside(conn) -> list:
     return conn.execute(
-        "SELECT id, caption, original FROM photos WHERE removed_at IS NOT NULL ORDER BY removed_at"
+        "SELECT * FROM photos WHERE removed_at IS NOT NULL ORDER BY removed_at, id"
     ).fetchall()
 
 
@@ -1914,19 +1919,22 @@ def delete_photo(photo_id: str):
         if busy:
             raise HTTPException(400, "A take of this photo is still being made. "
                                      "Wait for it to finish, then remove the photo.")
-        clips = conn.execute("SELECT id, filename FROM clips WHERE photo_id=?", (photo_id,)).fetchall()
-        conn.execute("DELETE FROM clips WHERE photo_id=?", (photo_id,))
+        rows = conn.execute("SELECT id, filename, kept, status FROM clips WHERE photo_id=?",
+                            (photo_id,)).fetchall()
+        clips = [c for c in rows if not (c["kept"] and c["status"] == "done")]
+        conn.executemany("DELETE FROM clips WHERE id=?", [(c["id"],) for c in clips])
         conn.execute("DELETE FROM faces WHERE photo_id=?", (photo_id,))
         conn.execute("UPDATE photos SET removed_at=? WHERE id=?", (time.time(), photo_id))
         pending = [r["id"] for r in _set_aside(conn)]
     # Files go only after the rows are committed, so no row ever points at a missing clip.
-    for c in clips:
-        for f in _clip_files(c["id"], c["filename"]):
-            try:
-                f.unlink(missing_ok=True)
-            except OSError:
-                pass
+    copies = [f for c in rows for f in _export_copies(c["id"])]  # the kept clip's saved copies go too
+    for f in [f for c in clips for f in _clip_files(c["id"], c["filename"])] + copies:
+        try:
+            f.unlink(missing_ok=True)
+        except OSError:
+            pass
     return {"ok": True, "derivatives_removed": len(clips), "original_kept": True,
+            "clip_kept": len(rows) > len(clips),
             "originals_pending": len(pending), "pending_photo_ids": pending}
 
 
@@ -1942,9 +1950,17 @@ def restore_photo(photo_id: str):
 
 @app.get("/api/originals/pending")
 def pending_originals():
+    """The photos set aside, longest waiting first, with what the Set aside screen shows."""
     with db() as conn:
         rows = _set_aside(conn)
-    return {"count": len(rows), "photos": [{"id": r["id"], "caption": r["caption"]} for r in rows]}
+        live = {r["photo_id"] for r in conn.execute(
+            "SELECT photo_id FROM clips WHERE kept=1 AND status='done'").fetchall()}
+    deadline = time.monotonic() + THUMB_BUDGET_SECONDS
+    return {"count": len(rows), "photos": [
+        {"id": r["id"], "caption": r["caption"], "thumb": _thumb_url(r, deadline), "date": _date_label(r),
+         "tender": bool(r["tender"]), "removed_at": r["removed_at"],
+         "live": r["id"] in live}  # its chosen clip waits with it, and comes back with it
+        for r in rows]}
 
 
 class PurgeRequest(BaseModel):
@@ -1957,7 +1973,7 @@ def purge_originals(req: PurgeRequest):
     ids = sorted(set(req.photo_ids))
     if not ids:
         raise HTTPException(400, "No photos were chosen, so nothing was deleted.")
-    doomed, legacy, thumbs = [], [], []
+    doomed, legacy, thumbs, clips = [], [], [], []
     with _originals_lock:  # an upload of the same bytes must not land between check and delete
         with db() as conn:
             rows = conn.execute(
@@ -1970,6 +1986,8 @@ def purge_originals(req: PurgeRequest):
                 raise HTTPException(409, f"This deletes {len(ids)} original photo{'s' if len(ids) != 1 else ''} "
                                          "for good. Confirm with that number to go ahead.")
             for r in rows:
+                clips += conn.execute("SELECT id, filename FROM clips WHERE photo_id=?", (r["id"],)).fetchall()
+                conn.execute("DELETE FROM clips WHERE photo_id=?", (r["id"],))
                 conn.execute("DELETE FROM photos WHERE id=?", (r["id"],))
             for r in rows:
                 if r["original"] and r["original"] not in doomed and not conn.execute(
@@ -1994,7 +2012,8 @@ def purge_originals(req: PurgeRequest):
                 deleted_files += 1
             except OSError:
                 leftover += 1
-        for f in legacy + thumbs:
+        clip_files = [f for c in clips for f in _clip_files(c["id"], c["filename"])]
+        for f in legacy + thumbs + clip_files:
             try:
                 f.unlink(missing_ok=True)
             except OSError:

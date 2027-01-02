@@ -869,3 +869,30 @@ def test_a_photo_that_is_not_tender_goes_straight_to_the_choice(rv):
     expect(rv.modal).to_have_count(0)
     expect_focus(page, "save-copy")
 
+
+
+def test_set_aside_from_the_keyboard(rv):
+    page, server = rv.page, rv.server
+    ids = [rv.upload(f"print {i}", color=(50 * i, 80, 80)) for i in (1, 2)]
+    for i in ids:
+        assert page.request.delete(f"{server.url}/api/photos/{i}").ok
+    page.reload()
+    page.locator("#aside-door").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("h1")).to_have_text("Set aside")
+    expect(page.locator('[data-k="top"]')).to_be_focused()
+    audit(page, ["Back to the shoebox", "Bring back print 1", "Delete print 1 for good", "Bring back print 2",
+                 "Delete print 2 for good", "DELETE ALL 2 FOR GOOD…"])
+    page.locator("#lose-all").focus()
+    page.keyboard.press("Enter")
+    rv.modal.wait_for()
+    audit(page, ["Keep them safe"])
+    page.keyboard.press("Escape")
+    expect(page.locator("#lose-all")).to_be_focused()
+    page.locator(f'[data-bring="{ids[0]}"]').focus()
+    page.keyboard.press("Enter")
+    expect(page.locator(".aside-card")).to_have_count(1)
+    expect(page.locator(f'[data-bring="{ids[1]}"]')).to_be_focused()   # on to the next one waiting
+    page.locator("#aside-back").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#aside-door")).to_be_focused()

@@ -433,8 +433,9 @@ def test_delete_photo_with_no_takes(app_module, client):
     r = client.delete(f"/api/photos/{photo['id']}")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"ok", "derivatives_removed", "original_kept", "originals_pending",
+    assert set(body) == {"ok", "derivatives_removed", "original_kept", "clip_kept", "originals_pending",
                          "pending_photo_ids"}
+    assert body["clip_kept"] is False
     assert body["ok"] is True and body["derivatives_removed"] == 0 and body["original_kept"] is True
     assert photo["id"] in body["pending_photo_ids"]
     assert body["originals_pending"] == len(body["pending_photo_ids"])
@@ -506,13 +507,12 @@ def test_delete_photo_with_queued_takes_drops_them(app_module, client, monkeypat
     assert clip_rows(app_module, photo["id"]) == []
 
 
-def test_delete_photo_removes_every_derivative_and_cached_faces(app_module, client, fake_video):
+def test_delete_photo_removes_every_unkept_take_and_cached_faces(app_module, client, fake_video):
     photo = new_photo(client)
     other = new_photo(client)
     done = animate(client, photo["id"], takes=2)
     for cid in done["clip_ids"]:
         app_module.run_job(cid)
-    client.post(f"/api/clips/{done['clip_ids'][0]}/keep")
     queued = animate(client, photo["id"])
     untouched = animate(client, other["id"])
     app_module.run_job(untouched["clip_id"])
@@ -607,11 +607,10 @@ def test_restore_twice_is_404_the_second_time(client):
     assert client.post(f"/api/photos/{photo['id']}/restore").status_code == 404
 
 
-def test_restored_photo_comes_back_as_a_plain_photo(app_module, client, fake_video):
+def test_restored_photo_with_nothing_kept_comes_back_as_a_plain_photo(app_module, client, fake_video):
     photo = new_photo(client, caption="back again")
     batch = animate(client, photo["id"])
     app_module.run_job(batch["clip_id"])
-    client.post(f"/api/clips/{batch['clip_id']}/keep")
     client.delete(f"/api/photos/{photo['id']}")
     client.post(f"/api/photos/{photo['id']}/restore")
 
@@ -632,7 +631,7 @@ def test_pending_lists_set_aside_photos_in_removal_order(client):
     body = client.get("/api/originals/pending").json()
     assert set(body) == {"count", "photos"}
     assert body["count"] == len(body["photos"])
-    assert all(set(p) == {"id", "caption"} for p in body["photos"])
+    assert all(set(p) == {"id", "caption", "thumb", "date", "tender", "removed_at", "live"} for p in body["photos"])
     ids = [p["id"] for p in body["photos"]]
     assert live["id"] not in ids
     assert ids.index(b["id"]) < ids.index(a["id"])  # the order they were set aside

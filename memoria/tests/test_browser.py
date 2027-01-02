@@ -1621,6 +1621,7 @@ def test_removing_a_photo_sets_it_aside_and_keeps_the_original(rv):
     expect(rv.modal.locator(".modal-title")).to_have_text("Delete the original too?")
     expect(rv.modal).to_contain_text("The original photo is still kept safe on this computer.")
     expect(rv.modal).to_contain_text("1 photo will be lost for good")
+    expect(rv.modal).not_to_contain_text("other photo")
     expect(rv.modal_button("Delete 1 photo forever")).to_be_visible()
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(pid)).to_have_count(0)
@@ -1632,11 +1633,21 @@ def test_removing_a_photo_sets_it_aside_and_keeps_the_original(rv):
     rv.toast.wait_for()
     expect(rv.toast).to_have_text("Removed from the shoebox. The original photo is kept safe.")
     assert original.exists()
-    assert rv.api("/api/originals/pending") == {"count": 1, "photos": [{"id": pid, "caption": "five whole candles"}]}
+    waiting = rv.api("/api/originals/pending")
+    assert waiting["count"] == 1 and waiting["photos"][0]["id"] == pid and waiting["photos"][0]["live"] is False
 
-    # The page has no control for bringing a set-aside photo back; the API does it.
-    assert page.request.post(f"{server.url}/api/photos/{pid}/restore").ok
-    page.reload()
+    # the door to Set aside, and the way back
+    expect(page.locator("#aside-door")).to_have_text("1 photo set aside · its original is kept safe")
+    page.locator("#aside-door").click()
+    expect(page.locator("h1")).to_have_text("Set aside")
+    card = page.locator(f'[data-aside="{pid}"]')
+    expect(card.locator(".caption")).to_have_text("five whole candles")
+    expect(card.locator(".aside-meta")).to_have_text(re.compile(r"^SET ASIDE \d+ \w+ · ORIGINAL KEPT SAFE$"))
+    card.get_by_role("button", name="Bring back five whole candles").click()
+    expect(rv.toast).to_have_text("Back in the shoebox as a still.")
+    expect(page.locator(".empty")).to_have_text("Nothing is set aside.")
+    page.locator("#aside-back").click()
+    expect(page.locator("#aside-door")).to_have_count(0)
     expect(rv.prints).to_have_count(2)
     expect(rv.print_(pid).locator(".caption")).to_have_text("five whole candles")
     expect(rv.print_(pid).locator(".badge")).to_have_count(0)     # back as a still: takes were discarded
@@ -1661,16 +1672,16 @@ def test_purging_originals_names_the_count_and_needs_it_confirmed(rv):
     expect(rv.toast).to_have_text("Removed from the shoebox. The original photo is kept safe.")
     assert originals[first].exists()
 
-    # removing the second: the confirmation counts every set-aside photo, this one included
+    # removing the second: the question is about this photo only, and says the other is safe
     rv.open(second)
     page.locator("#remove-photo").click()
     rv.modal_button("Remove").click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Delete the original too?")
-    expect(rv.modal).to_contain_text("2 photos removed from the shoebox are still kept safe on this "
-                                     "computer, including this one.")
-    expect(rv.modal).to_contain_text("2 photos will be lost for good")
+    expect(rv.modal).to_contain_text("The original photo is still kept safe on this computer.")
+    expect(rv.modal).to_contain_text("1 photo will be lost for good")
     expect(rv.modal).to_contain_text("There is no copy to bring back.")
+    expect(rv.modal).to_contain_text("The other photo you set aside earlier is not touched.")
 
     # the API refuses a purge whose confirm_count is not the number of photos lost
     wrong = page.request.post(f"{server.url}/api/originals/purge",
@@ -1683,24 +1694,92 @@ def test_purging_originals_names_the_count_and_needs_it_confirmed(rv):
     assert not_removed.status == 400
     assert all(p.exists() for p in originals.values())
 
-    # the button carries the count, and sends it
+    # the button carries the count, and sends this photo alone
     with page.expect_response(lambda r: r.url.endswith("/api/originals/purge")) as info:
-        rv.modal_button("Delete 2 photos forever").click()
+        rv.modal_button("Delete 1 photo forever").click()
     assert info.value.status == 200
-    sent = info.value.request.post_data_json
-    assert sent["confirm_count"] == 2 and sorted(sent["photo_ids"]) == sorted([first, second])
+    assert info.value.request.post_data_json == {"photo_ids": [second], "confirm_count": 1}
     purged = info.value.json()
-    assert (purged["ok"], purged["photos_lost"], purged["files_deleted"]) == (True, 2, 2)
+    assert (purged["ok"], purged["photos_lost"], purged["files_deleted"]) == (True, 1, 1)
     rv.toast.wait_for()
-    expect(rv.toast).to_have_text("2 photos deleted for good.")
+    expect(rv.toast).to_have_text("1 photo deleted for good.")
 
-    assert not originals[first].exists() and not originals[second].exists()
-    assert originals[keeper].exists()
-    assert rv.api("/api/originals/pending")["count"] == 0
+    assert not originals[second].exists()
+    assert originals[first].exists() and originals[keeper].exists()
+    assert [p["id"] for p in rv.api("/api/originals/pending")["photos"]] == [first]
     expect(rv.prints).to_have_count(1)
     expect(rv.print_(keeper)).to_be_visible()
+    assert page.request.post(f"{server.url}/api/photos/{first}/restore").ok
     page.reload()
-    expect(rv.prints).to_have_count(1)
+    expect(rv.prints).to_have_count(2)
+
+
+def test_a_removed_photo_comes_back_live_with_the_imagining_that_was_kept(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("the good one")
+    first, second = rv.make_takes(pid, 2)
+    page.locator(f'[data-k="take:{second}"]').click()
+    page.locator("#keep").click()
+    expect(rv.print_(pid).locator(".badge.live")).to_be_visible()
+
+    rv.open(pid)
+    page.locator("#remove-photo").click()
+    expect(rv.modal).to_contain_text("The imagining you kept stays with the photo until you delete it for good.")
+    rv.modal_button("Remove").click()
+    expect(rv.modal).to_contain_text("kept safe on this computer, with the imagining you kept.")
+    expect(rv.modal).to_contain_text("The imagining goes with it.")
+    rv.modal_button("Keep the original safe").click()
+    assert server.clip_path(second).exists() and not server.clip_path(first).exists()
+
+    page.locator("#aside-door").click()
+    expect(page.locator(".aside-meta")).to_contain_text("WITH ITS IMAGINING")
+    page.locator(f'[data-bring="{pid}"]').click()
+    expect(rv.toast).to_have_text("Back in the shoebox, live again.")
+    page.locator("#aside-back").click()
+    expect(rv.print_(pid).locator(".badge.live")).to_be_visible()
+    expect(rv.print_(pid).locator("video")).to_have_attribute("src", f"/media/clips/{second}.mp4")
+
+
+def test_set_aside_deletes_one_or_all_for_good_only_when_confirmed(rv):
+    page, server = rv.page, rv.server
+    ids = [rv.upload(f"photo {i}", color=(40 * i, 90, 120)) for i in range(1, 5)]
+    paths = {i: server.original_path(i) for i in ids}
+    for i in ids[:3]:
+        assert page.request.delete(f"{server.url}/api/photos/{i}").ok
+    page.reload()
+    page.locator("#aside-door").click()
+    expect(page.locator(".aside-card")).to_have_count(3)
+
+    # one photo: the safe choice has the focus, and only that photo goes
+    page.locator(f'[data-lose="{ids[1]}"]').click()
+    expect(rv.modal).to_contain_text("photo 2")
+    expect(rv.modal).not_to_contain_text("photo 1")
+    expect(rv.modal_button("Keep it safe")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(rv.modal).to_have_count(0)
+    assert all(p.exists() for p in paths.values())
+    page.locator(f'[data-lose="{ids[1]}"]').click()
+    rv.modal_button("Delete 1 photo forever").click()
+    expect(rv.toast).to_have_text("1 photo deleted for good.")
+    expect(page.locator(".aside-card")).to_have_count(2)
+    assert not paths[ids[1]].exists() and all(paths[i].exists() for i in ids if i != ids[1])
+
+    # several: the number has to be typed
+    page.locator("#lose-all").click()
+    expect(rv.modal_button("Type 2 first")).to_be_disabled()
+    rv.modal.locator("#modal-input").fill("3")
+    rv.modal.locator("#modal-input").press("Enter")
+    expect(rv.modal_button("Type 2 first")).to_be_disabled()
+    assert paths[ids[0]].exists() and paths[ids[2]].exists()
+    rv.modal.locator("#modal-input").fill("2")
+    with page.expect_response(lambda r: r.url.endswith("/api/originals/purge")) as info:
+        rv.modal_button("Delete 2 photos forever").click()
+    sent = info.value.request.post_data_json
+    assert sent == {"photo_ids": [ids[0], ids[2]], "confirm_count": 2}
+    expect(rv.toast).to_have_text("2 photos deleted for good.")
+    expect(page.locator(".empty")).to_have_text("Nothing is set aside.")
+    expect(page.locator("#aside-back")).to_be_focused()
+    assert [i for i in ids if paths[i].exists()] == [ids[3]]
 
 
 # ------------------------------------------------------------------ 7. thumbnails in the album
