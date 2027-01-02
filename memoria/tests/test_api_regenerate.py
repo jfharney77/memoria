@@ -447,6 +447,8 @@ def test_legacy_recipe_is_reconstructed_and_not_reproducible(client, legacy_clip
         "era_problem": None,
         "stepped_down_from": None,
         "sound": None,
+        "made_with_era": None,
+        "look_changeable": True,
         "occasion": None,
         "scene": None,
         "directions": [],
@@ -539,7 +541,7 @@ def test_legacy_take_without_backend_follows_the_configured_default(app_module, 
 
 # ------------------------------------------------------------- recipe object
 
-RECIPE_KEYS = {"compiled_prompt", "prompt", "negative_prompt", "seed", "settings", "era",
+RECIPE_KEYS = {"made_with_era", "look_changeable", "compiled_prompt", "prompt", "negative_prompt", "seed", "settings", "era",
                "era_filter", "era_applied", "era_problem", "stepped_down_from", "sound", "occasion", "scene", "directions",
                "source_clip_id", "reproducible"}
 

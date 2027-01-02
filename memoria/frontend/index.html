@@ -745,6 +745,7 @@ function renderDirect() {
         <div class="mono" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px 18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<button type="button" class="ctl" id="kept-recipe" data-k="kept-recipe">HOW THIS WAS MADE</button>
 ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data-k="hear-kept">PLAY WITH SOUND</button>` : ""}
+            <button type="button" class="ctl" id="change-look" data-k="change-look">CHANGE THE LOOK</button>
             <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
             <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
           ${p.takes > 1 || (p.takes && !p.kept_clip) ? `<button type="button" class="ctl" id="all-takes" data-k="all-takes">${p.kept_clip ? "SEE THE OTHER TAKES" : p.takes === 1 ? "SEE THE TAKE" : "SEE EVERY TAKE"}</button>` : ""}
@@ -843,6 +844,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   $("#all-takes")?.addEventListener("click", showAllTakes);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#save-copy")?.addEventListener("click", saveCopy);
+  $("#change-look")?.addEventListener("click", changeLook);
   $("#hear-kept")?.addEventListener("click", hearKept);
 }
 // Leaving Direct: the album opens with focus on the print that was being directed.
@@ -936,6 +938,34 @@ async function saveCopy() {
   } catch (err) {
     showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message || COPY_FAILED);
   }
+}
+/* ---------- another era's look for the kept clip ---------- */
+// The look lies over the picture, so changing it makes nothing again (POST /api/clips/{id}/era).
+async function changeLook() {
+  const p = state.photo, clip = p?.kept_clip;
+  if (!clip) return;
+  if (!clip.recipe?.look_changeable)
+    return showToast("This one was made before Reverie kept the picture without its look. Imagine it again to choose another.");
+  const now = clip.recipe.era_applied === false ? null : clip.era;
+  const chip = (val, label, on) => `<button type="button" class="ctl chip ${on ? "on" : ""}" data-val="${esc(val)}" aria-pressed="${on}" ${on ? "data-first" : ""}>${esc(label)}</button>`;
+  const choice = await quietModal(`
+    <h2 class="hx modal-title">Change the look</h2>
+    <div data-desc style="font-size:var(--type-14);color:var(--text-dim);line-height:1.5;margin-bottom:16px">The same imagining with another era laid over it. Nothing is made again, and its sound stays.</div>
+    <div role="group" aria-label="Looks" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">
+      ${ERAS.map(e => chip(e.id, e.id, e.id === now)).join("")}${chip("__none__", "No look", !now)}</div>
+    <div style="display:flex;gap:12px"><button type="button" class="secondary" data-val="__cancel__">Cancel</button></div>`,
+    false, {back: "change-look"});
+  if (!choice || choice === (now || "__none__")) return;
+  showToast("Changing the look…", true);
+  let changed;
+  try {
+    changed = await api(`/api/clips/${clip.id}/era`, {method: "POST", headers: JSON_HEADERS,
+      body: JSON.stringify({era: choice === "__none__" ? null : choice})});
+  } catch (err) { return showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message); }
+  p.kept_clip = changed;
+  await refreshPhotos().catch(() => {});
+  showToast(changed.era ? `The look is ${changed.era} now.` : "The look is off. This is the plain picture.");
+  if (state.screen === "direct" && state.photo?.id === p.id) { state.photo = state.photos.find(x => x.id === p.id) || p; renderDirect(); }
 }
 async function discardKept() {
   const p = state.photo;
@@ -1165,12 +1195,14 @@ function recipeRows(t) {
     ["SETTINGS", (st.backend ? shape : "not recorded") + (down
       ? `\nmade lighter after the graphics card ran out of memory (asked for ${down.width}×${down.height}, ${down.seconds} s)` : "")],
     ["ERA", r.era ? `${r.era}${r.era_filter ? "\n" + r.era_filter : ""}${r.era_applied === false
-      ? "\n" + (r.era_problem || "the era's look couldn't be added to this take") : ""}` : "none", !!r.era_filter],
+      ? "\n" + (r.era_problem || "the era's look couldn't be added to this take") : ""}${madeAs(r)}` : "none" + madeAs(r), !!r.era_filter],
     ["OCCASION", r.occasion || "none"],
     ...(t.subtitles?.length ? [["SUBTITLE", t.subtitles.map(c => c.text).join("\n"), true]] : []),
     ...(r.sound ? [["SOUND", soundNote(r.sound), !!r.sound.ambience_prompt]] : []),
   ].map(([k, v, mono]) => `<dt>${k}</dt><dd class="${mono ? "mono" : ""}">${esc(v)}</dd>`).join("");
 }
+// said only when the look has been changed since the take was made
+const madeAs = r => r.made_with_era == null ? "" : `\nmade ${r.made_with_era ? "as " + r.made_with_era : "without a look"}, and changed since`;
 function hasSound(t) { const sd = t?.recipe?.sound; return !!(sd && (sd.ambience || (sd.voices || []).length)); }
 function soundNote(sd) {
   const parts = [];

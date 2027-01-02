@@ -32,6 +32,10 @@ Then choose **Restore** on the Direct screen. Restore sends fal.ai a re-encoded 
 - **Spoken lines**: `VOICE_BACKEND=f5` (`pip install f5-tts`) or `VOICE_BACKEND=command` with `VOICE_COMMAND` for an engine in its own virtualenv. A voice is added with `POST /api/voices` (a 5–60 s recording, the person's name, and a note of who agreed), listed with `GET /api/voices`, and withdrawn with `DELETE /api/voices/{id}`. There is no page for this yet.
 - Sound never fails a take: if it can't be added the take stays silent, and DETAILS says so. Files with sound are tagged as AI-generated in their metadata. Tap a take to hear it.
 
+## Changing a clip's era
+
+**CHANGE THE LOOK** on a kept print lays another era over the same imagining, or takes the look off, in a few seconds. Each take with a look keeps its plain picture for this, which about doubles the space it uses. Clips made before this was added can't be changed.
+
 ## Removing photos
 
 **REMOVE FROM THE SHOEBOX** sets a photo aside: its original and the imagining you kept stay on this computer, and other takes are discarded. The line under the album, "1 photo set aside", opens the Set aside screen, where **Bring back** returns the print as it was and **DELETE FOR GOOD…** removes the original and its imagining permanently.

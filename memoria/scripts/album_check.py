@@ -348,6 +348,8 @@ def _check(data: Path, conn, deep: bool) -> dict:
         if status in ACTIVE:
             any_active = True
             accounted |= {f"{cid}.part.mp4", f"{cid}.part.mp4.sound.mp4"}
+        if status in ACTIVE or status == "done":
+            accounted.add(f"{cid}.plain.mp4")  # the picture without its era's look
         if status == "done":
             where = dict(clip_id=cid, photo_id=c.get("photo_id"), path=f"clips/{name}",
                          kept=bool(c.get("kept")))

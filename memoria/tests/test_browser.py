@@ -1843,6 +1843,34 @@ def test_the_other_takes_can_be_reached_after_keeping_one(rv):
     assert all(server.clip_path(x).exists() for x in (a, b, c))
 
 
+def test_changing_the_look_of_a_kept_clip(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("another decade")
+    cid = rv.make_takes(pid, 1)[0]
+    page.locator(f'[data-k="take:{cid}"]').click()
+    page.locator("#keep").click()
+    before = rv.print_(pid).locator("video").get_attribute("src")
+    made = len(server.calls())
+
+    rv.open(pid)
+    page.locator("#change-look").click()
+    expect(rv.modal.locator(".chip.on")).to_have_text("90s camcorder")
+    rv.modal_button("Faded 80s print").click()
+    expect(rv.toast).to_have_text("The look is Faded 80s print now.", timeout=20000)
+    assert server.rows("SELECT era FROM clips WHERE id=?", (cid,))[0]["era"] == "Faded 80s print"
+    assert len(server.calls()) == made                         # nothing was made again
+    page.locator("#kept-recipe").click()
+    assert "made as 90s camcorder, and changed since" in rv.recipe()["ERA"]
+    rv.modal_button("Close").click()
+
+    page.locator("#change-look").click()
+    rv.modal_button("No look").click()
+    expect(rv.toast).to_have_text("The look is off. This is the plain picture.", timeout=20000)
+    rv.back_to_album()
+    after = rv.print_(pid).locator("video").get_attribute("src")
+    assert after != before and after.startswith(f"/media/clips/{cid}.mp4?v=")
+
+
 # ------------------------------------------------------------------ 7. thumbnails in the album
 
 
