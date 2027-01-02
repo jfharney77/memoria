@@ -1203,6 +1203,7 @@ def list_photos(order: str = "added", album: str | None = None):
                     "date_known": p["taken_at"] is not None,
                     "kept_clip": _clip_json(kept) if kept else None,
                     "developing": developing,
+                    "takes": sum(c["status"] == "done" for c in clips),  # finished ones, kept included
                     "occasion": (kept or latest)["occasion"] if (kept or latest) else None,
                     # legacy shape, still used by tooling
                     "clip": _clip_json(latest) if latest else None,
@@ -1816,6 +1817,17 @@ def delete_clip(clip_id: str):
     for f in _clip_files(clip_id, row["filename"]):  # after the row is gone for good
         f.unlink(missing_ok=True)
     return {"ok": True}
+
+
+@app.get("/api/photos/{photo_id}/takes")
+def photo_takes(photo_id: str):
+    """Every finished take of a photo, from every batch: the kept one, then newest first."""
+    with db() as conn:
+        if not conn.execute("SELECT 1 FROM photos WHERE id=? AND removed_at IS NULL", (photo_id,)).fetchone():
+            raise HTTPException(404, "photo not found")
+        rows = conn.execute("SELECT * FROM clips WHERE photo_id=? AND status='done'"
+                            " ORDER BY COALESCE(kept, 0) DESC, created_at DESC, rowid DESC", (photo_id,)).fetchall()
+        return [_clip_json(c) for c in rows]
 
 
 # ------------------------------------------------- takes nobody kept

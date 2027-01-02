@@ -1815,6 +1815,34 @@ def test_clearing_the_takes_nobody_kept(rv):
     assert server.clip_path(b).exists() and not server.clip_path(d).exists()
 
 
+def test_the_other_takes_can_be_reached_after_keeping_one(rv):
+    page, server = rv.page, rv.server
+    pid = rv.upload("second thoughts")
+    a, b, c = rv.make_takes(pid, 3)
+    page.locator(f'[data-k="take:{b}"]').click()
+    page.locator("#keep").click()
+    expect(rv.print_(pid).locator(".badge.live")).to_be_visible()
+
+    rv.open(pid)
+    expect(rv.drawer).to_have_count(0)                         # a kept print opens without the drawer, as before
+    expect(page.locator("#all-takes")).to_have_text("SEE THE OTHER TAKES")
+    page.locator("#all-takes").click()
+    rv.wait_takes(3)
+    assert rv.take_ids() == [b, c, a]                          # the kept one, then newest first
+    expect(rv.takes.nth(0).locator(".take-pick")).to_have_text("✓ the one on the print")
+    expect(rv.takes.nth(0).locator("[data-discard]")).to_have_count(0)
+    expect(page.locator("#keep")).to_have_text("This one is on the print")
+    page.locator("#keep").click()                              # does nothing
+    expect(rv.takes).to_have_count(3)
+
+    page.locator(f'[data-k="take:{a}"]').click()
+    expect(page.locator("#keep")).to_have_text("Keep this one instead")
+    page.locator("#keep").click()
+    expect(rv.print_(pid).locator("video")).to_have_attribute("src", f"/media/clips/{a}.mp4")
+    assert server.rows("SELECT id FROM clips WHERE kept=1")[0]["id"] == a
+    assert all(server.clip_path(x).exists() for x in (a, b, c))
+
+
 # ------------------------------------------------------------------ 7. thumbnails in the album
 
 

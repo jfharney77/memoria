@@ -105,3 +105,26 @@ def test_ids_listed_twice_count_once(app_module, client, takes):
     assert clear(client, [ids[0], ids[0]], 2).status_code == 409
     assert clear(client, [ids[0], ids[0]], 1).json()["cleared"] == 1
     assert files(app_module, ids) == [False, True]
+
+
+# ------------------------------------------------------- GET /api/photos/{id}/takes
+
+def test_every_finished_take_is_listed_kept_first_then_newest(app_module, client, takes):
+    pid, first = takes(3, keep=1)
+    _, second = takes(2, photo=pid)
+    queued = animate(client, pid)["clip_id"]
+    got = client.get(f"/api/photos/{pid}/takes").json()
+    assert [t["id"] for t in got] == [first[1], second[1], second[0], first[2], first[0]]
+    assert [t["kept"] for t in got] == [True, False, False, False, False]
+    assert queued not in [t["id"] for t in got] and listed(client, pid)["takes"] == 5
+    # keeping another swaps them
+    assert client.post(f"/api/clips/{first[0]}/keep").status_code == 200
+    again = client.get(f"/api/photos/{pid}/takes").json()
+    assert again[0]["id"] == first[0] and sum(t["kept"] for t in again) == 1
+
+
+def test_takes_of_an_unknown_or_removed_photo_are_404(app_module, client, takes):
+    pid, _ = takes(1, keep=0)
+    client.delete(f"/api/photos/{pid}")
+    assert client.get(f"/api/photos/{pid}/takes").status_code == 404
+    assert client.get("/api/photos/nosuchphoto/takes").status_code == 404

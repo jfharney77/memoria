@@ -278,7 +278,8 @@ def test_photo_without_a_clip_is_just_a_photo(client):
     entry = listed(client, photo["id"])
     assert set(entry) == {"id", "url", "thumb", "width", "height", "caption", "tender", "date",
                           "taken_at", "date_known", "kept_clip", "developing", "occasion", "clip", "view",
-                          "album_id"}
+                          "album_id", "takes"}
+    assert entry["takes"] == 0
     assert entry["view"] == entry["url"]  # a JPEG is shown as itself
     assert entry["url"] == photo["url"]
     assert entry["caption"] == "plain"

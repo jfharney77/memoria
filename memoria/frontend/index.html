@@ -151,6 +151,7 @@ button{font-family:var(--font-ui);cursor:pointer}
 .drawer{position:fixed;left:0;right:0;bottom:0;background:var(--drawer);border-top:2px solid var(--kraft);
   box-shadow:var(--shadow-drawer);padding:26px var(--gutter) 30px;z-index:60}
 .takes-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:980px}
+.takes-grid.many{max-height:52vh;overflow-y:auto;padding:4px}
 .take{position:relative;cursor:pointer;border:1px solid var(--edge);border-radius:var(--radius-10);overflow:hidden;background:var(--bg)}
 .take.on{border-color:var(--safelight);box-shadow:0 0 0 3px var(--safelight-ring-soft)}
 .take-frame{position:relative;aspect-ratio:16/9;background:var(--raised);display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -741,11 +742,12 @@ function renderDirect() {
         </div>
         <div class="mono" style="margin-top:14px;font-size:var(--type-11);color:var(--muted);letter-spacing:.05em">
           tap a face to direct that person · the style preview updates with the era</div>
-        <div class="mono" style="margin-top:10px;display:flex;gap:18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
+        <div class="mono" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px 18px;font-size:var(--type-10);color:var(--faint);letter-spacing:.08em">
           ${p.kept_clip ? `<button type="button" class="ctl" id="kept-recipe" data-k="kept-recipe">HOW THIS WAS MADE</button>
 ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data-k="hear-kept">PLAY WITH SOUND</button>` : ""}
             <button type="button" class="ctl" id="save-copy" data-k="save-copy">SAVE A COPY</button>
             <button type="button" class="ctl" id="discard-kept" data-k="discard-kept">DISCARD THE LIVE IMAGINING</button>` : ""}
+          ${p.takes > 1 || (p.takes && !p.kept_clip) ? `<button type="button" class="ctl" id="all-takes" data-k="all-takes">${p.kept_clip ? "SEE THE OTHER TAKES" : p.takes === 1 ? "SEE THE TAKE" : "SEE EVERY TAKE"}</button>` : ""}
           <button type="button" class="ctl" id="photo-album" data-k="photo-album">${esc(albumLabel(p))}</button>
           <button type="button" class="ctl" id="remove-photo" data-k="remove-photo">REMOVE FROM THE SHOEBOX</button>
         </div>
@@ -838,6 +840,7 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   $("#remove-photo").addEventListener("click", removePhoto);
   $("#photo-album").addEventListener("click", chooseAlbum);
   $("#discard-kept")?.addEventListener("click", discardKept);
+  $("#all-takes")?.addEventListener("click", showAllTakes);
   $("#kept-recipe")?.addEventListener("click", () => showRecipe(state.photo.kept_clip, "the live imagining"));
   $("#save-copy")?.addEventListener("click", saveCopy);
   $("#hear-kept")?.addEventListener("click", hearKept);
@@ -848,6 +851,19 @@ async function backToAlbum() {
   state.screen = "album"; state.drawerOpen = false;
   await refreshPhotos().catch(() => {}); renderAlbum();
   focusKey(`print:${id}`, "top");
+}
+// Every finished take of this print, from any batch, in the drawer: the kept one first and
+// already chosen, so Keep only means something once another is picked.
+async function showAllTakes() {
+  const p = state.photo;
+  let takes;
+  try { takes = await api(`/api/photos/${p.id}/takes`); }
+  catch (err) { return showToast(err instanceof TypeError ? `Reverie stopped answering. ${CANT_REACH}` : err.message); }
+  if (state.photo !== p || state.screen !== "direct") return;
+  if (!takes.length) return showToast("There are no takes of this print.");
+  state.takes = takes; state.failed = [];
+  state.take = takes[0].kept ? 0 : null;
+  state.drawerOpen = true; renderDrawer();
 }
 async function suggestScene() {
   const btn = $("#suggest"); if (!btn || btn.dataset.busy) return;
@@ -1360,7 +1376,7 @@ function renderDrawer(quiet) {
   const mount = $("#drawer-mount"); if (!mount) return;
   const n = state.takes.length;
   const countWord = ["", "one imagining", "two imaginings", "three imaginings"][n] || `${n} imaginings`;
-  const wasOpen = !!$(".drawer", mount);
+  const wasOpen = !!$(".drawer", mount), picked = state.take === null ? null : state.takes[state.take];
   keepFocus(() => { mount.innerHTML = state.drawerOpen ? `
     <div class="drawer" role="region" aria-labelledby="drawer-title" tabindex="-1" data-k="drawer">
       <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px">
@@ -1373,23 +1389,23 @@ function renderDrawer(quiet) {
       ${state.failed.length ? `<div class="take-failed" role="alert"><b>${state.failed.length === 1 ? "One take" : state.failed.length + " takes"} didn't develop.</b> ${esc(state.failed[0].error || "")}</div>` : ""}
       ${eraBanner()}
       ${state.takes.some(t => t.recipe?.stepped_down_from) ? `<div class="take-failed">The graphics card ran out of memory, so ${state.takes.every(t => t.recipe?.stepped_down_from) ? "these takes were" : "some takes were"} made shorter or smaller than asked. DETAILS shows what each one used.</div>` : ""}
-      <div class="takes-grid" style="grid-template-columns:repeat(${Math.max(n, 1)},1fr)">
+      <div class="takes-grid ${n > 3 ? "many" : ""}" style="grid-template-columns:repeat(${Math.min(Math.max(n, 1), 3)},1fr)">
         ${state.takes.map((t, i) => `
           <div class="take ${state.take === i ? "on" : ""}" data-take="${i}">
             <button type="button" class="ctl take-choose" data-k="take:${esc(t.id)}" aria-pressed="${state.take === i}" aria-label="Take ${i + 1}" aria-describedby="take-pick-${i}"></button>
             <div class="take-frame" style="${shapeStyle(takeRatio(state.photo), 38)}">
-              <span class="take-label">TAKE 0${i + 1}</span>
-              <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button><button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button></span>
+              <span class="take-label">TAKE ${String(i + 1).padStart(2, "0")}</span>
+              <span class="take-actions"><button type="button" class="ctl" data-recipe="${i}" data-k="take-details:${esc(t.id)}" aria-label="Details of take ${i + 1}">DETAILS</button>${t.kept ? "" : `<button type="button" class="ctl" data-discard="${i}" data-k="take-discard:${esc(t.id)}" aria-label="Discard take ${i + 1}">DISCARD</button>`}</span>
               <img src="${esc(shown(state.photo))}" alt="" style="filter:${(ERAS.find(e => e.id === t.era) || {filter: "none"}).filter}">
               <video src="${esc(t.url)}" muted loop playsinline preload="metadata" aria-label="Take ${i + 1} preview"></video>
               ${subtitleHtml(t)}
             </div>
-            <div class="take-pick" id="take-pick-${i}">${state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
+            <div class="take-pick" id="take-pick-${i}">${t.kept ? "✓ the one on the print" : state.take === i ? "✓ this one feels right" : "preview on hover · tap to choose"}</div>
           </div>`).join("")}
       </div>
       <div style="display:flex;gap:16px;align-items:center;margin-top:18px;flex-wrap:wrap">
-        <button type="button" class="keep-btn ${state.take === null ? "waiting" : "ready"}" id="keep" data-k="keep">
-          ${state.take === null ? "Choose a take first" : "Keep this imagining"}</button>
+        <button type="button" class="keep-btn ${picked && !picked.kept ? "ready" : "waiting"}" id="keep" data-k="keep">
+          ${!picked ? "Choose a take first" : picked.kept ? "This one is on the print" : state.takes.some(t => t.kept) ? "Keep this one instead" : "Keep this imagining"}</button>
         <button type="button" class="secondary" id="reroll" data-k="reroll">Imagine again</button>
         <span class="drawer-note">nothing is kept until one feels right · the original stays untouched</span>
       </div>
@@ -1423,6 +1439,7 @@ function renderDrawer(quiet) {
     state.takes = state.takes.filter((_, j) => j !== i);
     state.take = state.take === i ? null : (state.take > i ? state.take - 1 : state.take);
     if (!state.takes.length) { state.drawerOpen = false; state.batch = null; }
+    if (state.photo) state.photo.takes = Math.max(0, (state.photo.takes || 0) - 1);
     renderDrawer();
     const next = state.takes[Math.min(i, state.takes.length - 1)];
     focusKey(next ? `take:${next.id}` : "imagine");
@@ -1447,8 +1464,8 @@ function renderDrawer(quiet) {
     }
   });
   $("#keep").addEventListener("click", async () => {
-    if (state.take === null) return;
-    try { await api(`/api/clips/${state.takes[state.take].id}/keep`, {method: "POST"}); }
+    if (!picked || picked.kept) return;
+    try { await api(`/api/clips/${picked.id}/keep`, {method: "POST"}); }
     catch (err) { return showToast("Could not keep: " + err.message); }
     const id = state.photo?.id;
     state.drawerOpen = false; state.screen = "album";
