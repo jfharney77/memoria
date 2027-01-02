@@ -1082,7 +1082,7 @@ def test_two_batches_in_the_making_are_each_announced(rv):
         rv.imagine()
         rv.dev.locator("#dev-close").click()
     server.release()
-    page.wait_for_function("window.said.length === 2")
+    page.wait_for_function("() => window.said.length === 2")
     ready, failed = sorted(page.evaluate("window.said"), key=lambda t: "bad luck" in t)
     assert ready == "The take of “good luck” is ready."
     assert failed.startswith("The take of “bad luck” didn't develop. ") and "disk" in failed
@@ -2755,7 +2755,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
     link = page.locator("#save-copy")
     expect(link).to_have_text("SAVE A COPY")
     expect(page.locator("#kept-recipe ~ button")).to_have_text(
-        ["CHANGE THE LOOK", "SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
+        ["WATCH FULL SIZE", "CHANGE THE LOOK", "SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
     link.click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Save a copy")
