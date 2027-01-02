@@ -1788,14 +1788,14 @@ def test_set_aside_deletes_one_or_all_for_good_only_when_confirmed(rv):
 
 def test_clearing_the_takes_nobody_kept(rv):
     page, server = rv.page, rv.server
-    chosen = rv.upload("has a kept one")
-    a, b, c = rv.make_takes(chosen, 3)
-    page.locator(f'[data-k="take:{b}"]').click()
-    page.locator("#keep").click()
     undecided = rv.upload("not chosen yet", color=(20, 90, 20))
     d = rv.make_takes(undecided, 1, scene="a dog wanders past")[0]
     page.locator("#close-drawer").click()
     rv.back_to_album()
+    chosen = rv.upload("has a kept one")
+    a, b, c = rv.make_takes(chosen, 3)
+    page.locator(f'[data-k="take:{b}"]').click()
+    page.locator("#keep").click()
 
     line = page.locator("#unkept")
     expect(line).to_contain_text("3 takes you didn't keep · ")
@@ -2550,7 +2550,7 @@ def test_save_a_copy_downloads_a_labelled_file(rv):
     link = page.locator("#save-copy")
     expect(link).to_have_text("SAVE A COPY")
     expect(page.locator("#kept-recipe ~ button")).to_have_text(
-        ["SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
+        ["CHANGE THE LOOK", "SAVE A COPY", "DISCARD THE LIVE IMAGINING", "PUT IN AN ALBUM", "REMOVE FROM THE SHOEBOX"])
     link.click()
     rv.modal.wait_for()
     expect(rv.modal.locator(".modal-title")).to_have_text("Save a copy")
