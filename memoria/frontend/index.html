@@ -239,6 +239,7 @@ const state = {
   cloudMonth: null,                                 // Restore takes sent to fal.ai this month
   unkept: null,                                     // finished takes nobody kept, and the space they use
   photo: null, faces: [], tapped: [], directions: {}, scene: "",
+  picked: {}, heldTapped: null,                     // what was chosen for this photo (see drafts below)
   occasion: null, era: "90s camcorder", engine: "sketch",
   developing: false, stage: 0, batch: null, takes: [], drawerOpen: false, take: null,
   takesN: 1, seconds: 5, size: "standard", preflight: null, progress: null, failed: [],
@@ -246,6 +247,47 @@ const state = {
   byTaken: readPref("reverie.order") === "taken",   // the album in the order the photos were taken
 };
 let pollTimer = null, toastTimer = null, preflightSeq = 0;
+
+/* ---------------- drafts: what was typed for a photo and not used yet ---------------- */
+// Kept in this browser only, for the photos touched last. Nothing here reaches the server
+// until IMAGINE is pressed.
+const DRAFTS = "reverie.drafts", DRAFTS_KEPT = 40;
+function readDrafts() {
+  try { const d = JSON.parse(readPref(DRAFTS) || "{}"); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; }
+  catch { return {}; }
+}
+function writeDrafts(all) {
+  const kept = Object.entries(all).sort((a, b) => (b[1]?.at || 0) - (a[1]?.at || 0)).slice(0, DRAFTS_KEPT);
+  writePref(DRAFTS, JSON.stringify(Object.fromEntries(kept)));
+}
+function saveDraft() {
+  const id = state.photo?.id; if (!id) return;
+  const all = readDrafts(), tapped = state.heldTapped || state.tapped, directions = {};
+  for (const i of tapped) if (state.directions[i]?.action || state.directions[i]?.line) directions[i] = state.directions[i];
+  if (state.scene.trim() || tapped.length || Object.keys(state.picked).length)
+    all[id] = {scene: state.scene, tapped, directions, ...state.picked, at: Date.now()};
+  else if (id in all) delete all[id];
+  else return;
+  writeDrafts(all);
+}
+function dropDrafts(ids) {
+  const all = readDrafts(), had = ids.filter(id => id in all);
+  had.forEach(id => delete all[id]);
+  if (had.length) writeDrafts(all);
+}
+// Put a photo's words back. The people wait in heldTapped until their faces have been read.
+function restoreDraft(p) {
+  const d = readDrafts()[p.id] || {}, text = v => typeof v === "string" ? v : "";
+  state.scene = text(d.scene); state.tapped = []; state.directions = {}; state.picked = {};
+  for (const [i, v] of Object.entries(d.directions || {})) state.directions[i] = {action: text(v?.action), line: text(v?.line)};
+  state.heldTapped = Array.isArray(d.tapped) && d.tapped.length ? d.tapped.filter(Number.isInteger) : null;
+  if (d.occasion in OCCASIONS) state.picked.occasion = d.occasion;
+  if (ERAS.some(e => e.id === d.era)) state.picked.era = d.era;
+  state.occasion = state.picked.occasion || p.occasion || null;
+  // The era picked here and not used yet, else the one its clip is in, else whatever was used last.
+  const made = (p.kept_clip || p.clip)?.era;
+  state.era = state.picked.era || (ERAS.some(e => e.id === made) ? made : state.era);
+}
 
 /* ---------------- api ---------------- */
 async function api(path, opts) {
@@ -616,6 +658,7 @@ async function loseForGood(photos) {
     await asideChanged([]);
     return showToast(err instanceof TypeError ? `Nothing was deleted, as far as Reverie could tell. ${CANT_REACH}` : "Nothing was deleted: " + err.message);
   }
+  dropDrafts(ids);
   await asideChanged(ids);
   showToast(`${word} deleted for good.` + (res.files_left_behind
     ? ` ${res.files_left_behind} ${res.files_left_behind === 1 ? "file" : "files"} couldn't be removed from the disk. The album check names them.` : ""));
@@ -656,8 +699,7 @@ async function openPrint(p) {
     if (ok !== "open") return;
   }
   state.photo = p;
-  state.tapped = []; state.directions = {}; state.scene = "";
-  state.occasion = p.occasion || null;
+  restoreDraft(p);
   state.drawerOpen = false; state.take = null; state.takes = []; state.failed = [];
   state.screen = "direct";
   clearTimeout(toastTimer); state.toast = ""; renderToast();  // album toasts stay on the album
@@ -667,6 +709,8 @@ async function openPrint(p) {
   api(`/api/photos/${p.id}/faces`).then(f => {
     if (!f.length || state.screen !== "direct" || state.photo?.id !== p.id) return;
     state.faces = f;
+    if (state.heldTapped) state.tapped = state.heldTapped.filter(i => i >= 0 && i < f.length).slice(0, faceCap());
+    state.heldTapped = null;
     renderDirect();  // keeps focus and the caret
   }).catch(() => {});
   // Reconnect to this print's latest batch: a finished-but-unkept batch reopens
@@ -832,19 +876,19 @@ ${hasSound(p.kept_clip) ? `<button type="button" class="ctl" id="hear-kept" data
   document.querySelectorAll(".face").forEach(el => el.addEventListener("click", () => tapFace(+el.dataset.idx)));
   document.querySelectorAll("[data-close-person]").forEach(el =>
     el.addEventListener("click", e => { e.stopPropagation();
-      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); renderDirect();
+      state.tapped = state.tapped.filter(i => i !== +el.dataset.closePerson); saveDraft(); renderDirect();
       focusKey(`face:${el.dataset.closePerson}`); }));
   document.querySelectorAll("[data-rename]").forEach(el => el.addEventListener("click", () => renamePerson(+el.dataset.rename)));
   document.querySelectorAll("[data-dir-field]").forEach(el => el.addEventListener("input", () => {
     const idx = +el.dataset.person, d = state.directions[idx] || (state.directions[idx] = {action:"", line:""});
-    d[el.dataset.dirField] = el.value;
+    d[el.dataset.dirField] = el.value; saveDraft();
   }));
-  $("#scene").addEventListener("input", e => { state.scene = e.target.value; });
+  $("#scene").addEventListener("input", e => { state.scene = e.target.value; saveDraft(); });
   $("#suggest").addEventListener("click", suggestScene);
   document.querySelectorAll("[data-occ]").forEach(el =>
-    el.addEventListener("click", () => { state.occasion = el.dataset.occ; renderDirect(); }));
+    el.addEventListener("click", () => { state.occasion = state.picked.occasion = el.dataset.occ; saveDraft(); renderDirect(); }));
   document.querySelectorAll("[data-era]").forEach(el =>
-    el.addEventListener("click", () => { state.era = el.dataset.era; renderDirect(); }));
+    el.addEventListener("click", () => { state.era = state.picked.era = el.dataset.era; saveDraft(); renderDirect(); }));
   document.querySelectorAll("[data-engine]").forEach(el =>
     el.addEventListener("click", () => {
       if (state.engine !== el.dataset.engine) state.takesN = el.dataset.engine === "restore" ? 3 : 1;
@@ -886,14 +930,15 @@ async function showAllTakes() {
   state.drawerOpen = true; renderDrawer();
 }
 async function suggestScene() {
-  const btn = $("#suggest"); if (!btn || btn.dataset.busy) return;
+  const btn = $("#suggest"), p = state.photo; if (!btn || btn.dataset.busy) return;
   btn.dataset.busy = "1"; btn.textContent = "LOOKING AT THE PHOTO…";
   try {
     const r = await api(`/api/photos/${state.photo.id}/suggest`, {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({occasion: state.occasion, era: state.era}),
     });
-    state.scene = r.scene;
+    if (state.photo !== p) return;
+    state.scene = r.scene; saveDraft();
     const ta = $("#scene"); if (ta) { ta.value = r.scene; ta.focus(); }
   } catch (err) { showToast(err.message); }
   const b = $("#suggest"); if (b) { delete b.dataset.busy; b.textContent = "SUGGEST ANOTHER"; }
@@ -1039,6 +1084,7 @@ async function removePhoto() {
   try {
     await api("/api/originals/purge", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({photo_ids: [p.id], confirm_count: 1})});
+    dropDrafts([p.id]);
     showToast("1 photo deleted for good.");
   } catch (err) { showToast("The original was kept: " + err.message); }
 }
@@ -1133,7 +1179,7 @@ function tapFace(i) {
   else if (state.tapped.length >= faceCap())
     return showToast("Sketch can direct two people at most — try Restore for more.");
   else state.tapped = [...state.tapped, i];
-  renderDirect();
+  saveDraft(); renderDirect();
 }
 // A name for one face in this one photo. What was typed for them stays.
 async function renamePerson(i) {
@@ -1206,6 +1252,7 @@ async function imagine(skipPreflight) {
       }),
     });
   } catch (err) { return showToast("Could not start: " + err.message); }
+  state.picked = {}; saveDraft();  // the words stay; the era and occasion are the clip's from now on
   startBatch(res, state.preflight);
   return true;
 }
